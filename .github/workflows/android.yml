@@ -17,12 +17,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply pending source patch
         run: |
-          curl -fsSL -o patch24.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch24.zip" && unzip -o -q patch24.zip scripts.patch || true
+          curl -fsSL -o patch25.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch25.zip" && unzip -o -q patch25.zip scripts.patch || true
           if [ -f scripts.patch ]; then
             patch -p1 --forward < scripts.patch || true
             rm -f scripts.patch
             sha256sum scripts/main.gd scripts/arms.gd
-            echo "80cfecd98835911e0a620ee2185f1a0a8b26cac2a17377b3cb9a90f547013258  scripts/main.gd" | sha256sum -c -
+            echo "28c16bd3d8f28bf97e03e19ce1c5e91beadfeea3e6e28958983aab23f7c459d5  scripts/main.gd" | sha256sum -c -
             echo "cf4e9e6b91f85011b6e043b1c4f2bdc835ce2d25129e02543056fd829d83517b  scripts/arms.gd" | sha256sum -c -
             git add -A
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Apply source patch [skip ci]" || true
@@ -54,6 +54,8 @@ jobs:
           unzip -o -q mothlite.zip
           curl -fsSL -o mothorig.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/moth.zip"
           unzip -o -q mothorig.zip
+          curl -fsSL -o mothposed.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/mothposed.zip"
+          unzip -o -q mothposed.zip
           ls -la assets/moth assets/arms assets/aud/lines assets/torch | head -40
       - name: Debug keystore
         run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
