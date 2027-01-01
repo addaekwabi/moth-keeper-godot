@@ -956,10 +956,16 @@ func _cc0_dress(idx: int, ox: float, w: float, d: float) -> void:
 	if idx == 0:
 		_cc0("desk", Vector3(ox + w * 0.5 - 0.9, 0.0, 6.4), -PI * 0.5)
 		_cc0("filing_cabinet", Vector3(ox + w * 0.5 - 0.75, 0.0, 8.6), -PI * 0.5)
+		if room_nodes[0].has("pos"):
+			var kp: Vector3 = room_nodes[0]["pos"]
+			_cc0("key_ring", Vector3(kp.x + 0.35, kp.y + 0.02, kp.z + 0.3), 0.4)
 	elif idx == 1:
 		_cc0("hearth", Vector3(ox - w * 0.5 + 0.55, 0.0, 1.0), PI * 0.5)
 		_cc0("table", Vector3(ox + 5.6, 0.0, 5.0), 0.4)
 		_cc0("stool", Vector3(ox + 4.7, 0.0, 5.6), 0.0)
+		if room_nodes[1].has("pos"):
+			var fp: Vector3 = room_nodes[1]["pos"]
+			_cc0("fuse_box", Vector3(ox - w * 0.5 + 0.5, 0.9, fp.z), PI * 0.5)
 	elif idx == 2:
 		_cc0("wardrobe", Vector3(ox - w * 0.5 + 0.62, 0.0, 1.0), PI * 0.5)
 		_cc0("bed", Vector3(ox + w * 0.5 - 1.55, 0.0, 1.6), -PI * 0.5)
