@@ -244,6 +244,10 @@ func _shot_run() -> void:
 		sub_label.visible = false
 	msg_t = 0.0
 	msg_label.text = ""
+	player.position = Vector3(0.0, 0.3, 8.55)
+	yaw = 0.0
+	pitch = 0.0
+	player.rotation.y = 0.0
 	if moth != null:
 		moth.position = Vector3(0.0, 1.8, 6.95)
 		moth.look_at(Vector3(0.0, 1.8, 10.0), Vector3.UP)
@@ -884,6 +888,74 @@ func _win(x: float, y: float, z: float, w: float, h: float, lit: bool, frame_m: 
 	prop(Vector3(w, 0.07, 0.08), Vector3(x, y, z + 0.14), dark_m, exterior)
 	prop(Vector3(w + 0.5, 0.14, 0.34), Vector3(x, y - h * 0.5 - 0.14, z + 0.12), frame_m, exterior)
 
+func _ridge(zc: float, span: float, hmax: float, col: Color, snow_col: Color, slfrac: float, sd: float) -> void:
+	var n := 72
+	var xs: Array = []
+	var hs: Array = []
+	for i in range(n + 1):
+		var x: float = -span * 0.5 + span * float(i) / float(n)
+		var u: float = float(i) * 0.11
+		var h: float = 0.5 + 0.28 * sin(u + sd) + 0.18 * sin(u * 2.7 + sd * 1.7) + 0.12 * sin(u * 5.3 + sd * 0.6) + 0.08 * sin(u * 9.1 + sd * 2.3)
+		h += 0.25 * absf(sin(u * 0.7 + sd * 0.9)) - 0.1
+		h = maxf(0.14, h) * hmax
+		xs.append(x)
+		hs.append(h)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(n):
+		var x0: float = xs[i]
+		var x1: float = xs[i + 1]
+		var h0: float = hs[i]
+		var h1: float = hs[i + 1]
+		st.set_normal(Vector3(0.0, 0.4, 0.9).normalized())
+		st.add_vertex(Vector3(x0, -2.0, zc))
+		st.add_vertex(Vector3(x1, -2.0, zc))
+		st.add_vertex(Vector3(x1, h1, zc + h1 * 0.45))
+		st.set_normal(Vector3(0.0, 0.4, 0.9).normalized())
+		st.add_vertex(Vector3(x0, -2.0, zc))
+		st.add_vertex(Vector3(x1, h1, zc + h1 * 0.45))
+		st.add_vertex(Vector3(x0, h0, zc + h0 * 0.45))
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = 1.0
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	exterior.add_child(mi)
+	if slfrac > 0.001:
+		var st2 := SurfaceTool.new()
+		st2.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in range(n):
+			var x0b: float = xs[i]
+			var x1b: float = xs[i + 1]
+			var h0b: float = hs[i]
+			var h1b: float = hs[i + 1]
+			var s0: float = minf(hmax * slfrac + 0.18 * hmax * sin(float(i) * 0.37 + sd * 2.1), h0b - 0.01)
+			var s1: float = minf(hmax * slfrac + 0.18 * hmax * sin(float(i + 1) * 0.37 + sd * 2.1), h1b - 0.01)
+			var zt0: float = zc + h0b * 0.45 + 0.2
+			var zt1: float = zc + h1b * 0.45 + 0.2
+			var zs0: float = zc + s0 * 0.45 + 0.2
+			var zs1: float = zc + s1 * 0.45 + 0.2
+			st2.set_normal(Vector3(0.0, 0.35, 0.94).normalized())
+			st2.add_vertex(Vector3(x0b, s0, zs0))
+			st2.add_vertex(Vector3(x1b, s1, zs1))
+			st2.add_vertex(Vector3(x1b, h1b, zt1))
+			st2.set_normal(Vector3(0.0, 0.35, 0.94).normalized())
+			st2.add_vertex(Vector3(x0b, s0, zs0))
+			st2.add_vertex(Vector3(x1b, h1b, zt1))
+			st2.add_vertex(Vector3(x0b, h0b, zt0))
+		var m2 := StandardMaterial3D.new()
+		m2.albedo_color = snow_col
+		m2.roughness = 0.9
+		m2.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var mi2r := MeshInstance3D.new()
+		mi2r.mesh = st2.commit()
+		mi2r.material_override = m2
+		mi2r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		exterior.add_child(mi2r)
+
 func _exterior() -> void:
 	exterior = Node3D.new()
 	add_child(exterior)
@@ -1057,15 +1129,11 @@ func _exterior() -> void:
 		else:
 			_mcyl(Vector3(rx, 0.5, rz), Vector3(0.05, 0.6, 1.0), ivy_m)
 	# mountain range behind the mansion (layered)
-	_peak(0.0, -238.0, 108.0, 88.0, Color(0.14, 0.16, 0.24))
-	_peak(0.0, -238.0, 32.0, 24.0, Color(0.52, 0.56, 0.66))
-	_peak(-72.0, -218.0, 68.0, 52.0, Color(0.12, 0.14, 0.21))
-	_peak(-72.0, -218.0, 18.0, 13.0, Color(0.44, 0.48, 0.58))
-	_peak(66.0, -222.0, 76.0, 56.0, Color(0.125, 0.145, 0.215))
-	_peak(66.0, -222.0, 20.0, 14.0, Color(0.46, 0.5, 0.6))
-	_peak(-152.0, -252.0, 84.0, 64.0, Color(0.09, 0.11, 0.17))
-	_peak(154.0, -250.0, 90.0, 68.0, Color(0.09, 0.11, 0.17))
-	_peak(28.0, -312.0, 126.0, 104.0, Color(0.075, 0.09, 0.14))
+	_ridge(-138.0, 380.0, 40.0, Color(0.07, 0.085, 0.135), Color(0.34, 0.38, 0.48), 0.74, 1.3)
+	_ridge(-170.0, 430.0, 58.0, Color(0.08, 0.098, 0.155), Color(0.38, 0.43, 0.55), 0.7, 4.1)
+	_ridge(-206.0, 500.0, 80.0, Color(0.095, 0.115, 0.185), Color(0.43, 0.48, 0.61), 0.68, 7.7)
+	_ridge(-252.0, 580.0, 100.0, Color(0.115, 0.138, 0.215), Color(0.0, 0.0, 0.0), 0.0, 2.2)
+	_ridge(-318.0, 720.0, 128.0, Color(0.14, 0.165, 0.255), Color(0.0, 0.0, 0.0), 0.0, 5.9)
 	# moon disc
 	var moon_disc := MeshInstance3D.new()
 	var sm2 := SphereMesh.new()

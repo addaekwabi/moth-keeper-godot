@@ -366,20 +366,7 @@ func _upgrade_moth(cur: Node) -> void:
 	var base_y: float = (mo as Node3D).position.y
 	mobj.position = Vector3(-c.x, -base_y - box.position.y * s + 0.02, -c.z)
 	_hide_shadows(mobj)
-	if DisplayServer.get_name() != "headless":
-		for mc in mobj.find_children("*", "MeshInstance3D", true, false):
-			var mi2 := mc as MeshInstance3D
-			if mi2.mesh == null:
-				continue
-			for si in range(mi2.mesh.get_surface_count()):
-				var m0 = mi2.mesh.surface_get_material(si)
-				if m0 is StandardMaterial3D:
-					var sm := (m0 as StandardMaterial3D).duplicate() as StandardMaterial3D
-					sm.albedo_color = Color(0.82, 0.78, 0.7)
-					sm.roughness = 0.9
-					sm.metallic = 0.0
-					sm.metallic_specular = 0.2
-					mi2.set_surface_override_material(si, sm)
+	# his mesh, material and texture stay exactly as he exported them
 	var src_mi: MeshInstance3D = null
 	for mc0 in mobj.find_children("*", "MeshInstance3D", true, false):
 		var mi0 := mc0 as MeshInstance3D
@@ -419,7 +406,6 @@ func _upgrade_moth(cur: Node) -> void:
 	moth_fore_r = _aim_quat(mskel, "RightLowerArm", Vector3(rs * 0.1, -1.0, 0.16))
 	moth_arm_l_atk = _aim_quat(mskel, "LeftUpperArm", Vector3(ls * 0.35, -0.15, 0.85))
 	moth_arm_r_atk = _aim_quat(mskel, "RightUpperArm", Vector3(rs * 0.35, -0.15, 0.85))
-	_add_eyes()
 	manim = null
 	print("MK_MOTH_DBG mobj=" + str(mobj.transform) + " mo=" + str((mo as Node3D).transform))
 	if mskel != null:
