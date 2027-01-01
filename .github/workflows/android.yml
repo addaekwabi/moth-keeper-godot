@@ -10,12 +10,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch branding
+        run: |
+          curl -fsSL -o branding.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/branding.zip"
+          unzip -o -q branding.zip
+          ls -la icon.png splash.png
       - name: Debug keystore
         run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - name: Export APK
         run: |
           mkdir -p build
-          docker run --rm -v "$PWD":/project -w /project -e ANDROID_HOME=/opt/android-sdk -e ANDROID_SDK_ROOT=/opt/android-sdk -v "$ANDROID_HOME":/opt/android-sdk barichello/godot-ci:4.3 bash -c "ls -la ~/.local/share/godot/export_templates/4.3.stable | head -40; ls -la /opt/android-sdk; godot --headless --verbose --path . --export-debug Android build/moth-keeper.apk 2>&1 | tail -60"
+          docker run --rm -v "$PWD":/project -w /project -e ANDROID_HOME=/opt/android-sdk -e ANDROID_SDK_ROOT=/opt/android-sdk -v "$ANDROID_HOME":/opt/android-sdk barichello/godot-ci:4.3 godot --headless --path . --export-debug Android build/moth-keeper.apk
       - name: List output
         run: ls -la build
       - name: Release
