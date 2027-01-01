@@ -13,6 +13,9 @@ var moth_done := false
 var moth_t := 0.0
 var rig: Array = []
 var picks: Array = []
+var lamps: Array = []
+var lit_done := false
+var bob_t := 0.0
 const OX := 60.0
 const OX2 := 120.0
 
@@ -64,6 +67,9 @@ func _process(delta: float) -> void:
 				voice_done = true
 				_play(voice)
 			prev_playing = true
+		if not lit_done:
+			lit_done = true
+			_lighting(cur)
 		if not textured:
 			textured = true
 			_walk(cur)
@@ -72,6 +78,8 @@ func _process(delta: float) -> void:
 			moth_done = true
 			_upgrade_moth(cur)
 		_animate_moth(delta)
+		_flicker(delta)
+		_head_bob(cur, delta)
 		_pickups(cur)
 		_boost_moth(cur, delta)
 		var ppos := Vector3.ZERO
@@ -100,6 +108,52 @@ func _process(delta: float) -> void:
 			heart.stop()
 		if "hp" in cur:
 			last_hp = float(cur.hp)
+
+func _lighting(cur: Node) -> void:
+	for c in cur.get_children():
+		if c is WorldEnvironment:
+			var env: Environment = (c as WorldEnvironment).environment
+			env.tonemap_mode = Environment.TONE_MAPPER_ACES
+			env.tonemap_exposure = 1.08
+			env.ambient_light_energy = 0.18
+			env.ambient_light_color = Color(0.16, 0.17, 0.28)
+			env.fog_enabled = true
+			env.fog_light_color = Color(0.035, 0.03, 0.055)
+			env.fog_density = 0.045
+			env.glow_enabled = true
+			env.glow_intensity = 0.9
+			env.glow_bloom = 0.15
+			env.glow_strength = 1.1
+			env.adjustment_enabled = true
+			env.adjustment_contrast = 1.08
+			env.adjustment_saturation = 1.05
+		elif c is OmniLight3D:
+			lamps.append([c, (c as OmniLight3D).light_energy, randf() * 6.28])
+
+func _flicker(_delta: float) -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	for e in lamps:
+		var l = e[0]
+		if not is_instance_valid(l):
+			continue
+		var base: float = e[1]
+		var ph: float = e[2]
+		var f: float = 0.86 + 0.1 * sin(t * 9.0 + ph) + 0.05 * sin(t * 23.0 + ph * 2.0)
+		(l as OmniLight3D).light_energy = base * f
+
+func _head_bob(cur: Node, delta: float) -> void:
+	if not ("cam" in cur and "player" in cur):
+		return
+	var cam = cur.cam
+	var pl = cur.player
+	if cam == null or pl == null:
+		return
+	var v: Vector3 = pl.velocity
+	if Vector2(v.x, v.z).length() > 0.6:
+		bob_t += delta * 9.0
+		(cam as Camera3D).position.y = 1.62 + sin(bob_t) * 0.035
+	else:
+		(cam as Camera3D).position.y = lerpf((cam as Camera3D).position.y, 1.62, clampf(delta * 6.0, 0.0, 1.0))
 
 func _boost_moth(cur: Node, delta: float) -> void:
 	if chapter < 1:
@@ -433,6 +487,20 @@ func _tex_material(m: StandardMaterial3D) -> void:
 			m.normal_texture = woodn
 			m.normal_scale = 1.0
 
+func _pedestal(cur: Node, pos: Vector3) -> void:
+	var p := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.22
+	cm.bottom_radius = 0.28
+	cm.height = 0.72
+	p.mesh = cm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.25, 0.2, 0.16)
+	m.roughness = 0.8
+	p.material_override = m
+	p.position = Vector3(pos.x, 0.36, pos.z)
+	cur.add_child(p)
+
 func _decorate(cur: Node) -> void:
 	if cur.has_meta("decor_done"):
 		return
@@ -440,17 +508,17 @@ func _decorate(cur: Node) -> void:
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color(0.24, 0.15, 0.09)
 	_tex_material(wood)
-	var spots := [
-		[Vector3(-12.9, 1.25, -7.0), Vector3(0.5, 2.5, 3.0)],
-		[Vector3(-12.9, 1.25, 3.0), Vector3(0.5, 2.5, 3.0)],
-		[Vector3(-12.9, 1.25, 10.2), Vector3(0.5, 2.5, 3.0)],
-		[Vector3(12.9, 1.25, -8.0), Vector3(0.5, 2.5, 3.0)],
-		[Vector3(12.9, 1.25, 6.5), Vector3(0.5, 2.5, 3.0)],
-		[Vector3(-4.0, 1.25, 13.2), Vector3(3.0, 2.5, 0.5)],
-		[Vector3(6.0, 1.25, 13.2), Vector3(3.0, 2.5, 0.5)],
-		[Vector3(0.0, 1.25, -13.2), Vector3(3.0, 2.5, 0.5)]
-	]
+	var spots := []
+	for z in [-9.0, -3.0, 3.0, 9.0]:
+		spots.append([Vector3(-13.0, 1.3, z), Vector3(0.5, 2.5, 3.2)])
+		spots.append([Vector3(13.0, 1.3, z), Vector3(0.5, 2.5, 3.2)])
+	for x in [-6.0, 0.0, 6.0]:
+		spots.append([Vector3(x, 1.3, 13.0), Vector3(3.2, 2.5, 0.5)])
+		spots.append([Vector3(x, 1.3, -13.0), Vector3(3.2, 2.5, 0.5)])
 	_make_shelves(cur, spots, wood)
+	for bn in cur.book_nodes:
+		if bn is Node3D:
+			_pedestal(cur, (bn as Node3D).position)
 	_add_battery(cur, Vector3(-11, 1.05, 0))
 	_add_battery(cur, Vector3(11, 1.05, -1.5))
 
@@ -480,12 +548,12 @@ func _make_shelves(cur: Node, spots: Array, wood: Material) -> void:
 				b.mesh = bm
 				b.position = Vector3(0, y, 0)
 				if along_z:
-					b.position.z = -1.3 + i * 0.2
+					b.position.z = -1.4 + i * 0.21
 					b.position.x = (size.x * 0.5 + 0.02) * (1.0 if sp[0].x < 0 else -1.0)
 				else:
-					b.position.x = -1.3 + i * 0.2
+					b.position.x = -1.4 + i * 0.21
 					b.position.z = (size.z * 0.5 + 0.02) * (1.0 if sp[0].z > 0 else -1.0)
-				var col := Color.from_hsv(rng.randf_range(0.02, 0.14), rng.randf_range(0.35, 0.6), rng.randf_range(0.25, 0.5))
+				var col := Color.from_hsv(rng.randf_range(0.03, 0.12), rng.randf_range(0.3, 0.5), rng.randf_range(0.25, 0.45))
 				var m := StandardMaterial3D.new()
 				m.albedo_color = col
 				m.roughness = 0.85
@@ -540,6 +608,7 @@ func _add_book(mc: Node, pos: Vector3, book_m: Material) -> void:
 	bh.add_child(gl)
 	var arr = mc.book_nodes
 	arr.append(bh)
+	_pedestal(mc, pos)
 
 func _book_mat() -> StandardMaterial3D:
 	var book_m := StandardMaterial3D.new()
@@ -605,9 +674,12 @@ func _build_cellar(holder: Node, ox: float, mc: Node) -> void:
 	_solid(holder, Vector3(20, 4.1, 0.4), Vector3(ox, 1.9, 10), wall_m)
 	_solid(holder, Vector3(0.4, 4.1, 20), Vector3(ox - 10, 1.9, 0), wall_m)
 	_solid(holder, Vector3(0.4, 4.1, 20), Vector3(ox + 10, 1.9, 0), wall_m)
-	for pp in [Vector3(ox - 4, 1.8, 4), Vector3(ox + 4, 1.8, 4), Vector3(ox - 4, 1.8, -4), Vector3(ox + 4, 1.8, -4), Vector3(ox, 1.8, 0)]:
-		_solid(holder, Vector3(1.3, 3.6, 1.3), pp, pillar_m)
-	for lp in [Vector3(ox - 6, 2.9, 5), Vector3(ox + 6, 2.9, -5)]:
+	for px in [-4.0, 4.0]:
+		for pz in [-4.0, 0.0, 4.0]:
+			if pz == 0.0 and px != -4.0:
+				continue
+			_solid(holder, Vector3(1.3, 3.6, 1.3), Vector3(ox + px, 1.8, pz), pillar_m)
+	for lp in [Vector3(ox - 5.5, 2.9, 5.5), Vector3(ox + 5.5, 2.9, -5.5)]:
 		var ol := OmniLight3D.new()
 		ol.position = lp
 		ol.light_color = Color(1.0, 0.62, 0.35)
@@ -616,10 +688,11 @@ func _build_cellar(holder: Node, ox: float, mc: Node) -> void:
 		ol.omni_attenuation = 1.6
 		ol.shadow_enabled = true
 		holder.add_child(ol)
+		lamps.append([ol, 1.5, randf() * 6.28])
 	var book_m := _book_mat()
-	for bs in [Vector3(ox + 7, 0.9, -7), Vector3(ox - 7, 0.9, 6), Vector3(ox + 7, 0.9, 7)]:
+	for bs in [Vector3(ox - 7, 0.9, -7), Vector3(ox, 0.9, 0), Vector3(ox + 7, 0.9, 7)]:
 		_add_book(mc, bs, book_m)
-	_add_battery(mc, Vector3(ox + 5, 1.05, 2))
+	_add_battery(mc, Vector3(ox + 5.5, 1.05, 0))
 
 func _build_attic(holder: Node, ox: float, mc: Node) -> void:
 	var floor_m := _texbib_material(Color(0.55, 0.42, 0.3), Vector3(6, 6, 6), "wood_c.jpg", "wood_n.jpg", 0.75, 1.1)
@@ -633,9 +706,10 @@ func _build_attic(holder: Node, ox: float, mc: Node) -> void:
 	_solid(holder, Vector3(0.4, 3.7, 14), Vector3(ox + 9, 1.7, 0), wall_m)
 	for i in range(5):
 		_solid(holder, Vector3(0.35, 0.35, 14), Vector3(ox - 7 + i * 3.5, 3.3, 0), beam_m)
-	for pp in [Vector3(ox - 5, 1.6, 2.5), Vector3(ox + 5, 1.6, 2.5), Vector3(ox - 5, 1.6, -2.5), Vector3(ox + 5, 1.6, -2.5)]:
-		_solid(holder, Vector3(0.4, 3.2, 0.4), pp, beam_m)
-	for lp in [Vector3(ox - 5, 2.7, 0), Vector3(ox + 5, 2.7, 0)]:
+	for px in [-5.0, 5.0]:
+		for pz in [-2.5, 2.5]:
+			_solid(holder, Vector3(0.4, 3.2, 0.4), Vector3(ox + px, 1.6, pz), beam_m)
+	for lp in [Vector3(ox - 4.5, 2.7, 0), Vector3(ox + 4.5, 2.7, 0)]:
 		var ol := OmniLight3D.new()
 		ol.position = lp
 		ol.light_color = Color(1.0, 0.7, 0.42)
@@ -644,7 +718,8 @@ func _build_attic(holder: Node, ox: float, mc: Node) -> void:
 		ol.omni_attenuation = 1.5
 		ol.shadow_enabled = true
 		holder.add_child(ol)
+		lamps.append([ol, 1.3, randf() * 6.28])
 	var book_m := _book_mat()
-	for bs in [Vector3(ox - 6, 0.9, -4), Vector3(ox + 6, 0.9, 4), Vector3(ox + 3, 0.9, -5)]:
+	for bs in [Vector3(ox - 6, 0.9, -4.5), Vector3(ox, 0.9, 1.5), Vector3(ox + 6, 0.9, -4.5)]:
 		_add_book(mc, bs, book_m)
-	_add_battery(mc, Vector3(ox - 5, 1.05, 0))
+	_add_battery(mc, Vector3(ox - 6, 1.05, 4.5))
