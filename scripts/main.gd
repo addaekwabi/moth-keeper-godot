@@ -19,6 +19,7 @@ var look_id := -1
 var look_last := Vector2.ZERO
 var pause_dim: ColorRect
 var hint_label: Label
+var _start_latched := false
 
 const SPEED := 4.2
 const SPRINT := 6.6
@@ -260,7 +261,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		if event.index == joy_id:
 			var d := (event.position - joy_origin) / 64.0
-			ttouch_joy = d.limit_length(1.0)
 			touch_joy = d.limit_length(1.0)
 		elif event.index == look_id:
 			var dd := event.position - look_last
@@ -348,5 +348,3 @@ func _physics_process(delta: float) -> void:
 		vel.y = 0.0
 	player.velocity = vel
 	player.move_and_slide()
-
-var _start_latched := false
