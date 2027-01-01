@@ -14,15 +14,22 @@ var ve: AudioStreamPlayer
 var key_prev := false
 var end_played := false
 var wolf: Node3D
+var wskel: Skeleton3D
+var wbase := {}
+var wb := {}
 var last_ch := -1
 var ox := 0.0
 var wolf_cd := 0.0
 var wolf_t := 0.0
+var wolf_hit := 0.0
+var wolf_lunge := 0.0
 var mskel: Skeleton3D
 var mobj: Node3D
 var mbase := {}
 var mb := {}
 var mt := 0.0
+var moth_hit := 0.0
+var moth_prev_cd := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -111,6 +118,21 @@ func _find_skel(n: Node) -> Skeleton3D:
 			return s
 	return null
 
+func _setup_skel(sk: Skeleton3D, names: Array, base: Dictionary, bm: Dictionary) -> void:
+	for i in range(sk.get_bone_count()):
+		base[i] = sk.get_bone_pose_rotation(i)
+	for bn in names:
+		var bi: int = sk.find_bone(bn)
+		if bi >= 0:
+			bm[bn] = bi
+
+func _q(sk: Skeleton3D, base: Dictionary, bm: Dictionary, bone: String, axis: Vector3, ang: float) -> void:
+	if not bm.has(bone):
+		return
+	var bi: int = int(bm[bone])
+	var b0: Quaternion = base[bi]
+	sk.set_bone_pose_rotation(bi, b0 * Quaternion(axis, ang))
+
 func _upgrade_moth(cur: Node) -> void:
 	if not ("moth" in cur):
 		return
@@ -142,44 +164,73 @@ func _upgrade_moth(cur: Node) -> void:
 	mskel = _find_skel(mobj)
 	if mskel == null:
 		return
-	for i in range(mskel.get_bone_count()):
-		mbase[i] = mskel.get_bone_pose_rotation(i)
-	for bn in ["LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "Spine", "Chest", "Head"]:
-		var bi: int = mskel.find_bone(bn)
-		if bi >= 0:
-			mb[bn] = bi
-	_pose_moth(0.0, false)
+	_setup_skel(mskel, ["LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "LeftFoot", "RightFoot", "Spine", "Chest", "Head", "Neck", "Hips"], mbase, mb)
+	_pose_moth(0.0, 0, 0.0)
 
-func _bq(bone: String, axis: Vector3, ang: float) -> void:
-	if not mb.has(bone):
-		return
-	var bi: int = int(mb[bone])
-	var base: Quaternion = mbase[bi]
-	mskel.set_bone_pose_rotation(bi, base * Quaternion(axis, ang))
-
-func _pose_moth(t: float, chase_on: bool) -> void:
+func _pose_moth(t: float, mode: int, atk: float) -> void:
 	if mskel == null:
 		return
-	_bq("LeftUpperArm", Vector3(0, 0, 1), -1.05)
-	_bq("RightUpperArm", Vector3(0, 0, 1), 1.05)
-	_bq("LeftLowerArm", Vector3(0, 1, 0), 0.35)
-	_bq("RightLowerArm", Vector3(0, 1, 0), -0.35)
-	var sw: float = 0.28 if chase_on else 0.08
-	var sp: float = 7.5 if chase_on else 2.2
-	var a: float = sin(t * sp) * sw
-	_bq("LeftUpLeg", Vector3(1, 0, 0), a)
-	_bq("RightUpLeg", Vector3(1, 0, 0), -a)
-	_bq("LeftLeg", Vector3(1, 0, 0), -abs(a) * 0.5)
-	_bq("RightLeg", Vector3(1, 0, 0), -abs(a) * 0.5)
-	_bq("Spine", Vector3(0, 1, 0), sin(t * sp * 0.5) * sw * 0.5)
-	_bq("Head", Vector3(1, 0, 0), sin(t * 1.4) * 0.08)
+	var spd: float = 1.6
+	var sw: float = 0.06
+	var arm: float = 0.1
+	if mode == 1:
+		spd = 5.5
+		sw = 0.2
+		arm = 0.22
+	elif mode == 2:
+		spd = 9.0
+		sw = 0.42
+		arm = 0.5
+	var ph: float = t * spd
+	var a: float = sin(ph) * sw
+	_pose_moth_pose(a, arm * sin(ph), sin(ph * 2.0) * 0.04, atk, mode)
+
+func _pose_moth_pose(leg: float, arm: float, breath: float, atk: float, mode: int) -> void:
+	_q(mskel, mbase, mb, "LeftUpperArm", Vector3(0, 0, 1), -1.05)
+	_q(mskel, mbase, mb, "RightUpperArm", Vector3(0, 0, 1), 1.05)
+	_q(mskel, mbase, mb, "LeftLowerArm", Vector3(0, 1, 0), 0.35)
+	_q(mskel, mbase, mb, "RightLowerArm", Vector3(0, 1, 0), -0.35)
+	if atk > 0.0:
+		var k: float = sin(clampf(atk, 0.0, 1.0) * PI)
+		_q(mskel, mbase, mb, "LeftUpperArm", Vector3(1, 0, 0), -1.2 * k)
+		_q(mskel, mbase, mb, "RightUpperArm", Vector3(1, 0, 0), -1.2 * k)
+		_q(mskel, mbase, mb, "LeftLowerArm", Vector3(0, 1, 0), 0.9 * k)
+		_q(mskel, mbase, mb, "RightLowerArm", Vector3(0, 1, 0), -0.9 * k)
+		_q(mskel, mbase, mb, "Spine", Vector3(1, 0, 0), 0.4 * k)
+	else:
+		_q(mskel, mbase, mb, "LeftUpperArm", Vector3(1, 0, 0), arm)
+		_q(mskel, mbase, mb, "RightUpperArm", Vector3(1, 0, 0), -arm)
+	_q(mskel, mbase, mb, "LeftUpLeg", Vector3(1, 0, 0), leg)
+	_q(mskel, mbase, mb, "RightUpLeg", Vector3(1, 0, 0), -leg)
+	_q(mskel, mbase, mb, "LeftLeg", Vector3(1, 0, 0), -abs(leg) * 0.6)
+	_q(mskel, mbase, mb, "RightLeg", Vector3(1, 0, 0), -abs(leg) * 0.6)
+	_q(mskel, mbase, mb, "LeftFoot", Vector3(1, 0, 0), abs(leg) * 0.3)
+	_q(mskel, mbase, mb, "RightFoot", Vector3(1, 0, 0), abs(leg) * 0.3)
+	_q(mskel, mbase, mb, "Spine", Vector3(0, 1, 0), sin(leg * 3.0) * 0.08)
+	_q(mskel, mbase, mb, "Chest", Vector3(1, 0, 0), 0.12 * mode + breath)
+	_q(mskel, mbase, mb, "Head", Vector3(1, 0, 0), sin(mt * 1.3) * 0.07)
+	_q(mskel, mbase, mb, "Neck", Vector3(0, 1, 0), sin(mt * 0.7) * 0.1)
+	_q(mskel, mbase, mb, "Hips", Vector3(0, 0, 1), sin(leg * 4.0) * 0.03)
 
 func _anim_moth(cur: Node, delta: float) -> void:
 	if mskel == null or mobj == null:
 		return
 	mt += delta
-	var chasing: bool = ("mstate" in cur) and str(cur.mstate) == "chase"
-	_pose_moth(mt, chasing)
+	var mode := 0
+	if "mstate" in cur:
+		var ms := str(cur.mstate)
+		if ms == "chase":
+			mode = 2
+		elif ms == "flee" or ms == "search":
+			mode = 1
+	if "hit_cd" in cur:
+		var hc: float = float(cur.hit_cd)
+		if hc > moth_prev_cd + 0.5:
+			moth_hit = 1.0
+		moth_prev_cd = hc
+	if moth_hit > 0.0:
+		moth_hit = max(0.0, moth_hit - delta * 2.4)
+	_pose_moth(mt, mode, moth_hit)
 
 func _wolf(cur: Node, delta: float) -> void:
 	if not ("chapter" in cur):
@@ -211,6 +262,9 @@ func _wolf(cur: Node, delta: float) -> void:
 		var s: float = 2.1 / md
 		wolf.scale = Vector3(s, s, s)
 		wolf.position = Vector3(ox - 7.0, 0.0, -7.0)
+		wskel = _find_skel(wolf)
+		if wskel != null:
+			_setup_skel(wskel, ["LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "Spine", "Chest", "Head", "Neck", "Hips"], wbase, wb)
 	if not wolf.visible:
 		return
 	wolf_t += delta
@@ -222,18 +276,51 @@ func _wolf(cur: Node, delta: float) -> void:
 	var scared: bool = bool(cur.power) and bool(cur.torch_on)
 	if wolf_cd > 0.0:
 		wolf_cd -= delta
+	var run := 0
 	if hiding:
 		wolf.position.y = sin(wolf_t * 2.2) * 0.02
 	elif scared and dist < 10.0:
 		wolf.position -= to.normalized() * 3.0 * delta
+		run = 1
 	elif dist > 1.7:
 		var spd: float = 3.4 if dist < 14.0 else 2.2
 		wolf.position += to.normalized() * spd * delta
 		wolf.position.y = abs(sin(wolf_t * 6.5)) * 0.1
 		wolf.look_at(Vector3(ppos.x, wp.y + 1.0, ppos.z), Vector3.UP)
+		run = 2 if dist < 14.0 else 1
 		if dist < 2.1 and wolf_cd <= 0.0 and not scared and not hiding:
 			wolf_cd = 2.6
+			wolf_lunge = 1.0
 			cur.call("_damage", 35.0, wp)
+	if wolf_lunge > 0.0:
+		wolf_lunge = max(0.0, wolf_lunge - delta * 2.2)
+	_anim_wolf(run, wolf_lunge)
+
+func _anim_wolf(mode: int, lunge: float) -> void:
+	if wskel == null:
+		return
+	var spd := 2.5
+	var sw := 0.08
+	if mode == 1:
+		spd = 5.5
+		sw = 0.25
+	elif mode == 2:
+		spd = 10.0
+		sw = 0.55
+	var ph: float = wolf_t * spd
+	var a: float = sin(ph) * sw
+	var k: float = sin(clampf(lunge, 0.0, 1.0) * PI)
+	_q(wskel, wbase, wb, "LeftUpLeg", Vector3(1, 0, 0), a - 0.5 * k)
+	_q(wskel, wbase, wb, "RightUpLeg", Vector3(1, 0, 0), -a - 0.5 * k)
+	_q(wskel, wbase, wb, "LeftLeg", Vector3(1, 0, 0), -abs(a) * 0.7 + 0.6 * k)
+	_q(wskel, wbase, wb, "RightLeg", Vector3(1, 0, 0), -abs(a) * 0.7 + 0.6 * k)
+	_q(wskel, wbase, wb, "LeftUpperArm", Vector3(1, 0, 0), -a * 0.8 + 0.8 * k)
+	_q(wskel, wbase, wb, "RightUpperArm", Vector3(1, 0, 0), a * 0.8 + 0.8 * k)
+	_q(wskel, wbase, wb, "Spine", Vector3(1, 0, 0), sin(ph) * 0.08 * mode + 0.25 * k)
+	_q(wskel, wbase, wb, "Chest", Vector3(1, 0, 0), -sin(ph + 1.0) * 0.06 * mode + 0.2 * k)
+	_q(wskel, wbase, wb, "Neck", Vector3(1, 0, 0), -0.1 * k + sin(ph) * 0.05)
+	_q(wskel, wbase, wb, "Head", Vector3(1, 0, 0), 0.15 * k + sin(wolf_t * 1.8) * 0.05)
+	_q(wskel, wbase, wb, "Hips", Vector3(0, 1, 0), sin(ph) * 0.05)
 
 func _spawn_props(cur: Node) -> void:
 	var defs := [
