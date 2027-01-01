@@ -608,6 +608,56 @@ func _wardrobe(idx: int, pos: Vector3, face_y: float) -> void:
 	prop(Vector3(0.48, 2.0, 0.06), Vector3(-0.24, 0, 0), wood, dr)
 	room_spots[idx].append([root, dl, dr, pos])
 
+func _dress(idx: int, ox: float, w: float, d: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 100 + idx * 7
+	var beam_m := mat(Color(0.12, 0.09, 0.06), 0.9, "wood_c.jpg", Vector3(4, 1, 1), "wood_n.jpg")
+	var crate_m := mat(Color(0.24, 0.17, 0.1), 0.9, "wood_c.jpg", Vector3(1, 1, 1), "wood_n.jpg")
+	var frame_m := mat(Color(0.3, 0.22, 0.1), 0.6, "", Vector3.ONE, "", 0.5)
+	var paper_m := StandardMaterial3D.new()
+	paper_m.albedo_color = Color(0.62, 0.57, 0.47)
+	paper_m.roughness = 0.95
+	var web_m := StandardMaterial3D.new()
+	web_m.albedo_color = Color(0.5, 0.5, 0.52)
+	web_m.roughness = 1.0
+	var rug_cols := [Color(0.24, 0.07, 0.07), Color(0.09, 0.13, 0.2), Color(0.16, 0.12, 0.08), Color(0.12, 0.16, 0.12), Color(0.2, 0.2, 0.24)]
+	var rug_m := StandardMaterial3D.new()
+	rug_m.albedo_color = rug_cols[idx % rug_cols.size()]
+	rug_m.roughness = 1.0
+	var canv_cols := [Color(0.16, 0.12, 0.08), Color(0.1, 0.14, 0.1), Color(0.14, 0.1, 0.12), Color(0.1, 0.12, 0.16), Color(0.16, 0.14, 0.1)]
+	var canv_m := StandardMaterial3D.new()
+	canv_m.albedo_color = canv_cols[idx % canv_cols.size()]
+	canv_m.roughness = 0.95
+	var candle_m := emit_mat(Color(0.9, 0.82, 0.6), Color(1.0, 0.75, 0.4), 0.9, 0.6)
+	var nb: int = 4 if d < 16.0 else 5
+	for i in range(nb):
+		var bz: float = -d * 0.36 + float(i) * (d * 0.72 / float(nb - 1))
+		prop(Vector3(w - 0.3, 0.2, 0.22), Vector3(ox, 3.7, bz), beam_m)
+	prop(Vector3(minf(w * 0.34, 4.6), 0.02, minf(d * 0.24, 3.4)), Vector3(ox, 0.02, 0.4), rug_m)
+	if idx <= 2:
+		var crs := [[-w * 0.5 + 1.0, d * 0.27, 0.85, 0.82], [w * 0.5 - 1.05, -d * 0.12, 0.7, 0.7], [w * 0.5 - 1.15, d * 0.3, 0.95, 0.92], [-w * 0.5 + 1.15, -d * 0.28, 0.72, 0.76], [-w * 0.5 + 1.05, d * 0.35, 0.55, 0.6]]
+		for cr in crs:
+			prop(Vector3(cr[2], cr[3], cr[2]), Vector3(ox + cr[0], cr[3] * 0.5, cr[1]), crate_m)
+		for i in range(6):
+			var side: float = -1.0 if (i % 2) == 0 else 1.0
+			var px: float = ox + side * (w * 0.5 - rng.randf_range(0.7, 1.4))
+			var pz: float = rng.randf_range(-d * 0.3, d * 0.38)
+			var ph: float = rng.randf_range(0.12, 0.34)
+			var pp := prop(Vector3(rng.randf_range(0.3, 0.5), ph, rng.randf_range(0.26, 0.4)), Vector3(px, ph * 0.5, pz), paper_m)
+			pp.rotation.y = rng.randf_range(0.0, 3.14)
+	for i in range(4 if idx <= 2 else 2):
+		var plank := prop(Vector3(rng.randf_range(1.0, 1.8), 0.05, 0.2), Vector3(ox + rng.randf_range(-w * 0.36, w * 0.36), 0.06, rng.randf_range(-d * 0.34, d * 0.34)), beam_m)
+		plank.rotation.y = rng.randf_range(0.0, 3.14)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			prop(Vector3(1.5, 0.02, 1.5), Vector3(ox + sx * (w * 0.5 - 0.85), 3.5, sz * (d * 0.5 - 0.85)), web_m)
+	var bx: float = 3.2 if w < 20.0 else 5.0
+	for sx2 in [-1.0, 1.0]:
+		prop(Vector3(1.25, 1.55, 0.08), Vector3(ox + sx2 * bx, 2.35, -d * 0.5 + 0.24), frame_m)
+		prop(Vector3(1.0, 1.3, 0.05), Vector3(ox + sx2 * bx, 2.35, -d * 0.5 + 0.28), canv_m)
+	for i in range(3):
+		prop(Vector3(0.05, 0.14 + 0.05 * float(i % 2), 0.05), Vector3(ox + w * 0.5 - 1.5 + float(i) * 0.12, 0.07, d * 0.3 + 0.1 + float(i) * 0.1), candle_m)
+
 func _build_room(idx: int) -> void:
 	var r = RM[idx]
 	var ox: float = r["ox"]
@@ -655,6 +705,7 @@ func _build_room(idx: int) -> void:
 		_build_kitchen(ox)
 	else:
 		_build_bath(ox)
+	_dress(idx, ox, w, d)
 	room_obj[idx] = r["obj"]
 	if idx < 4:
 		room_wps[idx].append(Vector3(ox, 1.6, r["doorz"] + 3.5))

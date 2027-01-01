@@ -726,11 +726,11 @@ func _spawn(cur: Node) -> void:
 	var md: float = max(box.size.x, max(box.size.y, box.size.z))
 	if md < 0.0001:
 		md = 1.0
-	var s: float = 0.46 / md
+	var s: float = 0.33 / md
 	inst.scale = Vector3(s, s, s)
 	inst.rotation_degrees = Vector3(0, 180, 0)
 	var ctr: Vector3 = box.get_center() * s
-	var target := Vector3(0.0, -0.17, -0.52)
+	var target := Vector3(0.07, -0.2, -0.45)
 	inst.position = Vector3(target.x + ctr.x, target.y - ctr.y, target.z + ctr.z)
 	base_pos = inst.position
 	_hide_shadows(inst)
