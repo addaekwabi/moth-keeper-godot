@@ -12,7 +12,9 @@ var voice_done := false
 var moth_done := false
 var moth_t := 0.0
 var rig: Array = []
+var picks: Array = []
 const OX := 60.0
+const OX2 := 120.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -50,8 +52,9 @@ func _process(delta: float) -> void:
 	var st := ""
 	if "state" in cur:
 		st = str(cur.state)
-	if st == "won" and chapter == 0:
-		_enter_cellar(cur)
+	if st == "won" and chapter < 2:
+		chapter += 1
+		_enter(cur, chapter)
 		st = "playing"
 	if st == "playing":
 		if not prev_playing:
@@ -69,6 +72,8 @@ func _process(delta: float) -> void:
 			moth_done = true
 			_upgrade_moth(cur)
 		_animate_moth(delta)
+		_pickups(cur)
+		_boost_moth(cur, delta)
 		var ppos := Vector3.ZERO
 		var mpos := Vector3.ZERO
 		var ok := false
@@ -95,6 +100,71 @@ func _process(delta: float) -> void:
 			heart.stop()
 		if "hp" in cur:
 			last_hp = float(cur.hp)
+
+func _boost_moth(cur: Node, delta: float) -> void:
+	if chapter < 1:
+		return
+	if not ("player" in cur and "moth" in cur):
+		return
+	var pl = cur.player
+	var mo = cur.moth
+	if pl == null or mo == null:
+		return
+	if float(cur.flee_t) > 0.0:
+		return
+	var target: Vector3 = pl.global_position + Vector3(0, 1.3, 0)
+	var to: Vector3 = target - mo.position
+	var d: float = to.length()
+	if d > 22.0 or d < 0.1:
+		return
+	var boost: float = 0.4 * float(chapter)
+	if float(cur.stamina) < 99.0:
+		boost += 1.1
+	mo.position += to.normalized() * boost * delta
+
+func _pickups(cur: Node) -> void:
+	if picks.is_empty() or not ("player" in cur):
+		return
+	var pl = cur.player
+	if pl == null:
+		return
+	for i in range(picks.size() - 1, -1, -1):
+		var n = picks[i]
+		if not is_instance_valid(n):
+			picks.remove_at(i)
+			continue
+		var d: float = (n as Node3D).position.distance_to(pl.global_position)
+		if d < 1.4:
+			cur.battery = min(100.0, float(cur.battery) + 40.0)
+			cur._say("Torch battery recovered.")
+			cur.torch_on = true
+			cur.torch.visible = true
+			(n as Node3D).queue_free()
+			picks.remove_at(i)
+
+func _add_battery(cur: Node, pos: Vector3) -> void:
+	var h := Node3D.new()
+	h.position = pos
+	cur.add_child(h)
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.07
+	cm.bottom_radius = 0.07
+	cm.height = 0.24
+	mi.mesh = cm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.2, 0.8, 0.9)
+	m.emission_enabled = true
+	m.emission = Color(0.25, 0.85, 1.0)
+	m.emission_energy_multiplier = 2.5
+	mi.material_override = m
+	h.add_child(mi)
+	var gl := OmniLight3D.new()
+	gl.light_color = Color(0.3, 0.85, 1.0)
+	gl.light_energy = 1.1
+	gl.omni_range = 2.8
+	h.add_child(gl)
+	picks.append(h)
 
 func _animate_moth(delta: float) -> void:
 	if rig.is_empty():
@@ -381,6 +451,8 @@ func _decorate(cur: Node) -> void:
 		[Vector3(0.0, 1.25, -13.2), Vector3(3.0, 2.5, 0.5)]
 	]
 	_make_shelves(cur, spots, wood)
+	_add_battery(cur, Vector3(-11, 1.05, 0))
+	_add_battery(cur, Vector3(11, 1.05, -1.5))
 
 func _make_shelves(cur: Node, spots: Array, wood: Material) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -436,82 +508,56 @@ func _solid(parent: Node, size: Vector3, pos: Vector3, m: Material) -> void:
 	sb.position = pos
 	parent.add_child(sb)
 
-func _enter_cellar(cur: Node) -> void:
-	chapter = 1
-	var holder := Node3D.new()
-	holder.name = "Cellar"
-	cur.add_child(holder)
-	var floor_m := StandardMaterial3D.new()
-	floor_m.albedo_color = Color(0.2, 0.2, 0.22)
-	floor_m.roughness = 0.6
-	var tile := _ld("res://assets/tex/tile_c.jpg")
-	var tilen := _ld("res://assets/tex/tile_n.jpg")
-	if tile != null:
-		floor_m.albedo_texture = tile
-		floor_m.uv1_scale = Vector3(6, 6, 6)
-	if tilen != null:
-		floor_m.normal_enabled = true
-		floor_m.normal_texture = tilen
-	floor_m.normal_scale = 1.2
-	var wall_m := StandardMaterial3D.new()
-	wall_m.albedo_color = Color(0.3, 0.29, 0.27)
-	wall_m.roughness = 0.98
-	var wc := _ld("res://assets/tex/wall_c.jpg")
-	var wn := _ld("res://assets/tex/wall_n.jpg")
-	if wc != null:
-		wall_m.albedo_texture = wc
-		wall_m.uv1_scale = Vector3(6, 3, 6)
-		wall_m.albedo_color = Color(0.55, 0.53, 0.5)
-	if wn != null:
-		wall_m.normal_enabled = true
-		wall_m.normal_texture = wn
-		wall_m.normal_scale = 1.6
-	var pillar_m := StandardMaterial3D.new()
-	pillar_m.albedo_color = Color(0.3, 0.27, 0.24)
-	pillar_m.roughness = 0.95
-	if wc != null:
-		pillar_m.albedo_texture = wc
-		pillar_m.uv1_scale = Vector3(2, 3, 2)
-	_solid(holder, Vector3(20, 0.3, 20), Vector3(OX, -0.15, 0), floor_m)
-	_solid(holder, Vector3(20, 0.3, 20), Vector3(OX, 3.95, 0), wall_m)
-	_solid(holder, Vector3(20, 4.1, 0.4), Vector3(OX, 1.9, -10), wall_m)
-	_solid(holder, Vector3(20, 4.1, 0.4), Vector3(OX, 1.9, 10), wall_m)
-	_solid(holder, Vector3(0.4, 4.1, 20), Vector3(OX - 10, 1.9, 0), wall_m)
-	_solid(holder, Vector3(0.4, 4.1, 20), Vector3(OX + 10, 1.9, 0), wall_m)
-	for pp in [Vector3(OX - 4, 1.8, 4), Vector3(OX + 4, 1.8, 4), Vector3(OX - 4, 1.8, -4), Vector3(OX + 4, 1.8, -4), Vector3(OX, 1.8, 0)]:
-		_solid(holder, Vector3(1.3, 3.6, 1.3), pp, pillar_m)
-	for lp in [Vector3(OX - 6, 2.9, 5), Vector3(OX + 6, 2.9, -5)]:
-		var ol := OmniLight3D.new()
-		ol.position = lp
-		ol.light_color = Color(1.0, 0.62, 0.35)
-		ol.light_energy = 1.5
-		ol.omni_range = 9.0
-		ol.omni_attenuation = 1.6
-		ol.shadow_enabled = true
-		holder.add_child(ol)
+func _texbib_material(col: Color, uv: Vector3, tex: String, nrm: String, rough: float, nscale: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	var t := _ld("res://assets/tex/" + tex)
+	var nn := _ld("res://assets/tex/" + nrm)
+	if t != null:
+		m.albedo_texture = t
+		m.uv1_scale = uv
+	if nn != null:
+		m.normal_enabled = true
+		m.normal_texture = nn
+		m.normal_scale = nscale
+	return m
+
+func _add_book(cur: Node, pos: Vector3, book_m: Material) -> void:
+	var bh := Node3D.new()
+	bh.position = pos
+	cur.add_child(bh)
+	var bm2 := MeshInstance3D.new()
+	var bx := BoxMesh.new()
+	bx.size = Vector3(0.28, 0.36, 0.08)
+	bm2.mesh = bx
+	bm2.material_override = book_m
+	bh.add_child(bm2)
+	var gl := OmniLight3D.new()
+	gl.light_color = Color(1.0, 0.7, 0.35)
+	gl.light_energy = 1.4
+	gl.omni_range = 3.2
+	bh.add_child(gl)
+	var arr = cur.book_nodes
+	arr.append(bh)
+
+func _book_mat() -> StandardMaterial3D:
 	var book_m := StandardMaterial3D.new()
 	book_m.albedo_color = Color(0.7, 0.5, 0.25)
 	book_m.emission_enabled = true
 	book_m.emission = Color(1.0, 0.7, 0.3)
 	book_m.emission_energy_multiplier = 2.2
-	var bspots := [Vector3(OX + 7, 0.9, -7), Vector3(OX - 7, 0.9, 6), Vector3(OX + 7, 0.9, 7)]
-	var arr = cur.book_nodes
-	for bs in bspots:
-		var bh := Node3D.new()
-		bh.position = bs
-		cur.add_child(bh)
-		var bm2 := MeshInstance3D.new()
-		var bx := BoxMesh.new()
-		bx.size = Vector3(0.28, 0.36, 0.08)
-		bm2.mesh = bx
-		bm2.material_override = book_m
-		bh.add_child(bm2)
-		var gl := OmniLight3D.new()
-		gl.light_color = Color(1.0, 0.7, 0.35)
-		gl.light_energy = 1.4
-		gl.omni_range = 3.2
-		bh.add_child(gl)
-		arr.append(bh)
+	return book_m
+
+func _enter(cur: Node, idx: int) -> void:
+	var ox: float = OX if idx == 1 else OX2
+	var holder := Node3D.new()
+	holder.name = "Chapter%d" % (idx + 1)
+	cur.add_child(holder)
+	if idx == 1:
+		_build_cellar(holder, ox)
+	else:
+		_build_attic(holder, ox)
 	var door := MeshInstance3D.new()
 	var dm := BoxMesh.new()
 	dm.size = Vector3(2.2, 3.2, 0.25)
@@ -519,12 +565,12 @@ func _enter_cellar(cur: Node) -> void:
 	var em = cur.exit_mat
 	em.emission_energy_multiplier = 0.0
 	door.material_override = em
-	door.position = Vector3(OX, 1.6, -9.6)
+	door.position = Vector3(ox, 1.6, -9.4 if idx == 1 else -6.4)
 	cur.add_child(door)
 	var el = cur.exit_light
-	el.position = Vector3(OX, 2.2, -8.8)
+	el.position = Vector3(ox, 2.2, -8.6 if idx == 1 else -5.6)
 	el.light_energy = 0.4
-	cur.exit_pos = Vector3(OX, 0.0, -9.6)
+	cur.exit_pos = Vector3(ox, 0.0, -9.4 if idx == 1 else -6.4)
 	cur.books = 0
 	cur.books_needed = 3
 	cur.exit_open = false
@@ -534,14 +580,73 @@ func _enter_cellar(cur: Node) -> void:
 	cur.torch.visible = true
 	cur.hit_cd = 0.0
 	cur.flee_t = 0.0
-	cur.player.position = Vector3(OX, 0.3, 8.5)
+	cur.player.position = Vector3(ox, 0.3, 8.5 if idx == 1 else 5.5)
 	cur.yaw = 0.0
 	cur.pitch = 0.0
 	cur.vel = Vector3.ZERO
-	cur.moth.position = Vector3(OX - 6, 2.2, -6)
+	cur.moth.position = Vector3(ox - 6, 2.2, -6)
 	cur.state = "playing"
 	cur.end_layer.get_meta("dim").visible = false
 	cur._update_obj()
-	cur._say("Chapter 2 — The Cellar. Find the last three books.")
+	if idx == 1:
+		cur._say("Chapter 2 — The Cellar. Find the last three books.")
+	else:
+		cur._say("Chapter 3 — The Attic. She is faster up here.")
 	if not OS.has_feature("mobile"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _build_cellar(holder: Node, ox: float) -> void:
+	var floor_m := _texbib_material(Color(0.6, 0.6, 0.62), Vector3(6, 6, 6), "tile_c.jpg", "tile_n.jpg", 0.6, 1.2)
+	var wall_m := _texbib_material(Color(0.55, 0.53, 0.5), Vector3(6, 3, 6), "wall_c.jpg", "wall_n.jpg", 0.98, 1.6)
+	var pillar_m := _texbib_material(Color(0.5, 0.48, 0.45), Vector3(2, 3, 2), "wall_c.jpg", "wall_n.jpg", 0.95, 1.4)
+	_solid(holder, Vector3(20, 0.3, 20), Vector3(ox, -0.15, 0), floor_m)
+	_solid(holder, Vector3(20, 0.3, 20), Vector3(ox, 3.95, 0), wall_m)
+	_solid(holder, Vector3(20, 4.1, 0.4), Vector3(ox, 1.9, -10), wall_m)
+	_solid(holder, Vector3(20, 4.1, 0.4), Vector3(ox, 1.9, 10), wall_m)
+	_solid(holder, Vector3(0.4, 4.1, 20), Vector3(ox - 10, 1.9, 0), wall_m)
+	_solid(holder, Vector3(0.4, 4.1, 20), Vector3(ox + 10, 1.9, 0), wall_m)
+	for pp in [Vector3(ox - 4, 1.8, 4), Vector3(ox + 4, 1.8, 4), Vector3(ox - 4, 1.8, -4), Vector3(ox + 4, 1.8, -4), Vector3(ox, 1.8, 0)]:
+		_solid(holder, Vector3(1.3, 3.6, 1.3), pp, pillar_m)
+	for lp in [Vector3(ox - 6, 2.9, 5), Vector3(ox + 6, 2.9, -5)]:
+		var ol := OmniLight3D.new()
+		ol.position = lp
+		ol.light_color = Color(1.0, 0.62, 0.35)
+		ol.light_energy = 1.5
+		ol.omni_range = 9.0
+		ol.omni_attenuation = 1.6
+		ol.shadow_enabled = true
+		holder.add_child(ol)
+	var book_m := _book_mat()
+	for bs in [Vector3(ox + 7, 0.9, -7), Vector3(ox - 7, 0.9, 6), Vector3(ox + 7, 0.9, 7)]:
+		_add_book(holder, bs, book_m)
+	for bs in [Vector3(ox + 7, 0.9, -7), Vector3(ox - 7, 0.9, 6), Vector3(ox + 7, 0.9, 7)]:
+		pass
+	_add_battery(holder, Vector3(ox + 5, 1.05, 2))
+
+func _build_attic(holder: Node, ox: float) -> void:
+	var floor_m := _texbib_material(Color(0.55, 0.42, 0.3), Vector3(6, 6, 6), "wood_c.jpg", "wood_n.jpg", 0.75, 1.1)
+	var wall_m := _texbib_material(Color(0.62, 0.44, 0.28), Vector3(6, 3, 6), "wood_c.jpg", "wood_n.jpg", 0.9, 1.3)
+	var beam_m := _texbib_material(Color(0.35, 0.24, 0.15), Vector3(2, 2, 2), "wood_c.jpg", "wood_n.jpg", 0.85, 1.0)
+	_solid(holder, Vector3(18, 0.3, 14), Vector3(ox, -0.15, 0), floor_m)
+	_solid(holder, Vector3(18, 0.3, 14), Vector3(ox, 3.55, 0), wall_m)
+	_solid(holder, Vector3(18, 3.7, 0.4), Vector3(ox, 1.7, -7), wall_m)
+	_solid(holder, Vector3(18, 3.7, 0.4), Vector3(ox, 1.7, 7), wall_m)
+	_solid(holder, Vector3(0.4, 3.7, 14), Vector3(ox - 9, 1.7, 0), wall_m)
+	_solid(holder, Vector3(0.4, 3.7, 14), Vector3(ox + 9, 1.7, 0), wall_m)
+	for i in range(5):
+		_solid(holder, Vector3(0.35, 0.35, 14), Vector3(ox - 7 + i * 3.5, 3.3, 0), beam_m)
+	for pp in [Vector3(ox - 5, 1.6, 2.5), Vector3(ox + 5, 1.6, 2.5), Vector3(ox - 5, 1.6, -2.5), Vector3(ox + 5, 1.6, -2.5)]:
+		_solid(holder, Vector3(0.4, 3.2, 0.4), pp, beam_m)
+	for lp in [Vector3(ox - 5, 2.7, 0), Vector3(ox + 5, 2.7, 0)]:
+		var ol := OmniLight3D.new()
+		ol.position = lp
+		ol.light_color = Color(1.0, 0.7, 0.42)
+		ol.light_energy = 1.3
+		ol.omni_range = 8.0
+		ol.omni_attenuation = 1.5
+		ol.shadow_enabled = true
+		holder.add_child(ol)
+	var book_m := _book_mat()
+	for bs in [Vector3(ox - 6, 0.9, -4), Vector3(ox + 6, 0.9, 4), Vector3(ox + 3, 0.9, -5)]:
+		_add_book(holder, bs, book_m)
+	_add_battery(holder, Vector3(ox - 5, 1.05, 0))
