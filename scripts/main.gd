@@ -244,14 +244,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_torch()
 	elif event is InputEventScreenTouch:
 		var vp: Vector2 = get_viewport().get_visible_rect().size
+		var tpos: Vector2 = event.position
 		if event.pressed:
-			if event.position.x < vp.x * 0.5 and joy_id < 0:
+			if tpos.x < vp.x * 0.5 and joy_id < 0:
 				joy_id = event.index
-				joy_origin = event.position
+				joy_origin = tpos
 				touch_joy = Vector2.ZERO
 			elif look_id < 0:
 				look_id = event.index
-				look_last = event.position
+				look_last = tpos
 		else:
 			if event.index == joy_id:
 				joy_id = -1
@@ -259,12 +260,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event.index == look_id:
 				look_id = -1
 	elif event is InputEventScreenDrag:
+		var dpos: Vector2 = event.position
 		if event.index == joy_id:
-			var d := (event.position - joy_origin) / 64.0
+			var d: Vector2 = (dpos - joy_origin) / 64.0
 			touch_joy = d.limit_length(1.0)
 		elif event.index == look_id:
-			var dd := event.position - look_last
-			look_last = event.position
+			var dd: Vector2 = dpos - look_last
+			look_last = dpos
 			yaw -= dd.x * 0.005
 			pitch = clamp(pitch - dd.y * 0.005, -1.25, 1.25)
 
