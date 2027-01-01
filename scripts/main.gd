@@ -5,6 +5,7 @@ const SPRINT_SPEED := 6.2
 const CROUCH_SPEED := 2.0
 
 var state := "menu"
+var chapter := 0
 var yaw := 0.0
 var pitch := 0.0
 var t := 0.0
@@ -14,8 +15,11 @@ var torch_on := true
 var battery := 100.0
 var crouching := false
 var sprint_tog := false
+var obj_done := false
+var power := false
+var has_lantern := false
+var phone_hold := 0.0
 var has_key := false
-var door_open := false
 var vel := Vector3.ZERO
 var player: CharacterBody3D
 var cam: Camera3D
@@ -41,9 +45,8 @@ var hide_spot: Array = []
 var hide_known := false
 var hide_anim := 0.0
 var hide_prev := Vector3.ZERO
-var door_node: Node3D
-var key_node: Node3D
 var bob_t := 0.0
+touch_joy := Vector2.ZERO
 var touch_joy := Vector2.ZERO
 var joy_origin := Vector2.ZERO
 var joy_id := -1
@@ -67,13 +70,29 @@ var pause_layer: CanvasLayer
 var end_layer: CanvasLayer
 var end_title: Label
 var play_btn: Button
+var room_doors: Array = []
+var room_mats: Array = []
+var room_lamps: Array = []
+var room_spots: Array = []
+var room_wps: Array = []
+var room_obj: Array = []
+var room_nodes: Array = []
+var obj_pos := Vector3.ZERO
+
+const RM := [
+	{"nm": "The Library", "ox": 0.0, "w": 28.0, "d": 28.0, "obj": "key", "doorz": -13.6, "ft": "wood_c.jpg", "fc": Color(0.42, 0.3, 0.2), "wt": "wall_c.jpg", "wc": Color(0.6, 0.56, 0.47)},
+	{"nm": "The Cellar", "ox": 60.0, "w": 20.0, "d": 20.0, "obj": "fuse", "doorz": -9.6, "ft": "tile_c.jpg", "fc": Color(0.55, 0.55, 0.58), "wt": "wall_c.jpg", "wc": Color(0.46, 0.45, 0.43)},
+	{"nm": "The Attic", "ox": 120.0, "w": 18.0, "d": 14.0, "obj": "lantern", "doorz": -6.4, "ft": "wood_c.jpg", "fc": Color(0.5, 0.38, 0.27), "wt": "wood_c.jpg", "wc": Color(0.58, 0.42, 0.27)},
+	{"nm": "The Kitchen", "ox": 180.0, "w": 16.0, "d": 12.0, "obj": "phone", "doorz": -5.6, "ft": "tile_c.jpg", "fc": Color(0.6, 0.6, 0.62), "wt": "wall_c.jpg", "wc": Color(0.62, 0.58, 0.5)},
+	{"nm": "The Bathroom", "ox": 240.0, "w": 10.0, "d": 8.0, "obj": "window", "doorz": 0.0, "ft": "tile_c.jpg", "fc": Color(0.64, 0.66, 0.66), "wt": "tile_c.jpg", "wc": Color(0.68, 0.7, 0.66)}
+]
 
 func _ready() -> void:
 	_env()
-	_world()
 	_player()
 	_moth()
-	_props()
+	for i in range(RM.size()):
+		_build_room(i)
 	_ui()
 	_audio()
 	_show_menu()
@@ -101,7 +120,7 @@ func emit_mat(col: Color, e: Color, e_e: float, rough := 0.5) -> StandardMateria
 	m.emission_energy_multiplier = e_e
 	return m
 
-func solid(size: Vector3, pos: Vector3, m: Material, parent: Node = null) -> StaticBody3D:
+func solid(size: Vector3, pos: Vector3, m: Material) -> StaticBody3D:
 	var sb := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
@@ -115,10 +134,7 @@ func solid(size: Vector3, pos: Vector3, m: Material, parent: Node = null) -> Sta
 	mi.material_override = m
 	sb.add_child(mi)
 	sb.position = pos
-	if parent == null:
-		add_child(sb)
-	else:
-		parent.add_child(sb)
+	add_child(sb)
 	return sb
 
 func prop(size: Vector3, pos: Vector3, m: Material, parent: Node = null) -> MeshInstance3D:
@@ -134,7 +150,7 @@ func prop(size: Vector3, pos: Vector3, m: Material, parent: Node = null) -> Mesh
 		parent.add_child(mi)
 	return mi
 
-func lamp(pos: Vector3, col: Color, energy: float, rng: float) -> void:
+func lamp(idx: int, pos: Vector3, col: Color, energy: float, rng: float) -> void:
 	var ol := OmniLight3D.new()
 	ol.position = pos
 	ol.light_color = col
@@ -143,7 +159,9 @@ func lamp(pos: Vector3, col: Color, energy: float, rng: float) -> void:
 	ol.omni_attenuation = 1.4
 	ol.shadow_enabled = true
 	add_child(ol)
-	lamps.append([ol, energy, randf() * 6.28])
+	var e := [ol, energy, randf() * 6.28, idx]
+	lamps.append(e)
+	room_lamps[idx].append(e)
 
 func _env() -> void:
 	var env := Environment.new()
@@ -167,6 +185,114 @@ func _env() -> void:
 	we.environment = env
 	add_child(we)
 
+func _aabb(n: Node, xf: Transform3D) -> AABB:
+	var tt := xf
+	if n is Node3D:
+		tt = xf * (n as Node3D).transform
+	var out := AABB()
+	var has := false
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		if mi.mesh != null:
+			out = tt * mi.get_aabb()
+			has = true
+	for c in n.get_children():
+		var sub := _aabb(c, tt)
+		if sub.size != Vector3.ZERO:
+			if has:
+				out = out.merge(sub)
+			else:
+				out = sub
+				has = true
+	return out
+
+func mdl(mname: String, pos: Vector3, target: float, roty := 0.0) -> void:
+	var p: String = "res://Models/Kenney/models/" + mname + ".glb"
+	if not ResourceLoader.exists(p):
+		return
+	var ps = load(p)
+	if ps == null:
+		return
+	var n = ps.instantiate()
+	if not (n is Node3D):
+		return
+	add_child(n)
+	var box := _aabb(n, Transform3D.IDENTITY)
+	var md: float = max(box.size.x, max(box.size.y, box.size.z))
+	if md < 0.0001:
+		md = 1.0
+	var s: float = target / md
+	var nn := n as Node3D
+	nn.scale = Vector3(s, s, s)
+	nn.rotation_degrees = Vector3(0, roty, 0)
+	var c: Vector3 = box.get_center() * s
+	nn.position = Vector3(pos.x - c.x, pos.y - box.position.y * s, pos.z - c.z)
+
+func _wardrobe(idx: int, pos: Vector3, face_y: float) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation_degrees.y = face_y
+	add_child(root)
+	var wood := mat(Color(0.3, 0.2, 0.12), 0.8, "wood_c.jpg", Vector3(1, 1, 1), "wood_n.jpg")
+	var dark := mat(Color(0.04, 0.035, 0.03), 0.95)
+	prop(Vector3(0.14, 2.2, 1.2), Vector3(-0.52, 1.1, 0), wood, root)
+	prop(Vector3(0.14, 2.2, 1.2), Vector3(0.52, 1.1, 0), wood, root)
+	prop(Vector3(1.18, 0.14, 1.2), Vector3(0, 2.13, 0), wood, root)
+	prop(Vector3(1.18, 0.14, 1.2), Vector3(0, 0.07, 0), wood, root)
+	prop(Vector3(1.18, 2.2, 0.08), Vector3(0, 1.1, -0.58), dark, root)
+	var dl := Node3D.new()
+	dl.position = Vector3(-0.5, 1.1, 0.58)
+	root.add_child(dl)
+	prop(Vector3(0.48, 2.0, 0.06), Vector3(0.24, 0, 0), wood, dl)
+	var dr := Node3D.new()
+	dr.position = Vector3(0.5, 1.1, 0.58)
+	root.add_child(dr)
+	prop(Vector3(0.48, 2.0, 0.06), Vector3(-0.24, 0, 0), wood, dr)
+	room_spots[idx].append([root, dl, dr, pos])
+
+func _build_room(idx: int) -> void:
+	var r = RM[idx]
+	var ox: float = r["ox"]
+	var w: float = r["w"]
+	var d: float = r["d"]
+	room_lamps.append([])
+	room_spots.append([])
+	room_wps.append([])
+	room_obj.append("")
+	room_nodes.append({})
+	var floor_m := mat(r["fc"], 0.72, r["ft"], Vector3(7, 7, 7), "wood_n.jpg" if r["ft"] == "wood_c.jpg" else "tile_n.jpg")
+	var wall_m := mat(r["wc"], 0.95, r["wt"], Vector3(8, 4, 8), "wall_n.jpg" if r["wt"] == "wall_c.jpg" else "wood_n.jpg")
+	solid(Vector3(w, 0.3, d), Vector3(ox, -0.15, 0), floor_m)
+	solid(Vector3(w, 0.3, d), Vector3(ox, 3.95, 0), wall_m)
+	solid(Vector3(w, 4.1, 0.4), Vector3(ox, 1.9, -d * 0.5), wall_m)
+	solid(Vector3(w, 4.1, 0.4), Vector3(ox, 1.9, d * 0.5), wall_m)
+	solid(Vector3(0.4, 4.1, d), Vector3(ox - w * 0.5, 1.9, 0), wall_m)
+	solid(Vector3(0.4, 4.1, d), Vector3(ox + w * 0.5, 1.9, 0), wall_m)
+	var dm := emit_mat(Color(0.3, 0.45, 0.3), Color(0.2, 0.9, 0.35), 0.25, 0.6)
+	room_mats.append(dm)
+	var dn := Node3D.new()
+	dn.position = Vector3(ox, 0.0, r["doorz"])
+	add_child(dn)
+	prop(Vector3(2.4, 3.2, 0.24), Vector3(0, 1.6, 0), dm, dn)
+	room_doors.append(dn)
+	if idx == 0:
+		_build_library(ox)
+	elif idx == 1:
+		_build_cellar(ox)
+	elif idx == 2:
+		_build_attic(ox)
+	elif idx == 3:
+		_build_kitchen(ox)
+	else:
+		_build_bath(ox)
+	room_obj[idx] = r["obj"]
+	if idx < 4:
+		var dd = dn
+		room_wps[idx].append(Vector3(ox, 1.6, dd.position.z + 3.5))
+		room_wps[idx].append(Vector3(ox - w * 0.25, 1.6, 0))
+		room_wps[idx].append(Vector3(ox + w * 0.25, 1.6, 0))
+		room_wps[idx].append(Vector3(ox, 1.6, d * 0.3))
+
 func _shelf(pos: Vector3, size: Vector3, wood: Material, rng: RandomNumberGenerator) -> void:
 	prop(size, pos, wood)
 	var along_z := size.z > size.x
@@ -188,61 +314,123 @@ func _shelf(pos: Vector3, size: Vector3, wood: Material, rng: RandomNumberGenera
 			m.roughness = 0.85
 			prop(bs, bpos, m)
 
-func _wardrobe(pos: Vector3, face_y: float) -> void:
-	var root := Node3D.new()
-	root.position = pos
-	root.rotation_degrees.y = face_y
-	add_child(root)
-	var wood := mat(Color(0.3, 0.2, 0.12), 0.8, "wood_c.jpg", Vector3(1, 1, 1), "wood_n.jpg")
-	var dark := mat(Color(0.04, 0.035, 0.03), 0.95)
-	prop(Vector3(0.14, 2.2, 1.2), Vector3(-0.52, 1.1, 0), wood, root)
-	prop(Vector3(0.14, 2.2, 1.2), Vector3(0.52, 1.1, 0), wood, root)
-	prop(Vector3(1.18, 0.14, 1.2), Vector3(0, 2.13, 0), wood, root)
-	prop(Vector3(1.18, 0.14, 1.2), Vector3(0, 0.07, 0), wood, root)
-	prop(Vector3(1.18, 2.2, 0.08), Vector3(0, 1.1, -0.58), dark, root)
-	var dl := Node3D.new()
-	dl.position = Vector3(-0.5, 1.1, 0.58)
-	root.add_child(dl)
-	prop(Vector3(0.48, 2.0, 0.06), Vector3(0.24, 0, 0), wood, dl)
-	var dr := Node3D.new()
-	dr.position = Vector3(0.5, 1.1, 0.58)
-	root.add_child(dr)
-	prop(Vector3(0.48, 2.0, 0.06), Vector3(-0.24, 0, 0), wood, dr)
-	solid(Vector3(1.2, 2.2, 0.3), pos + Vector3(sin(deg_to_rad(face_y)), 1.1, cos(deg_to_rad(face_y))) * -0.45, dark)
-	spots.append([root, dl, dr, pos + Vector3(sin(deg_to_rad(face_y)), 0, cos(deg_to_rad(face_y))) * 0.6])
-
-func _world() -> void:
-	var floor_m := mat(Color(0.42, 0.3, 0.2), 0.72, "wood_c.jpg", Vector3(7, 7, 7), "wood_n.jpg")
-	var wall_m := mat(Color(0.6, 0.56, 0.47), 0.95, "wall_c.jpg", Vector3(8, 4, 8), "wall_n.jpg")
+func _build_library(ox: float) -> void:
+	var wall_m := mat(Color(0.6, 0.56, 0.47), 0.95)
 	var wood := mat(Color(0.26, 0.17, 0.1), 0.8, "wood_c.jpg", Vector3(2, 2, 2), "wood_n.jpg")
-	solid(Vector3(28, 0.3, 28), Vector3(0, -0.15, 0), floor_m)
-	solid(Vector3(28, 0.3, 28), Vector3(0, 3.95, 0), wall_m)
-	solid(Vector3(28, 4.1, 0.4), Vector3(0, 1.9, -14), wall_m)
-	solid(Vector3(28, 4.1, 0.4), Vector3(0, 1.9, 14), wall_m)
-	solid(Vector3(0.4, 4.1, 28), Vector3(-14, 1.9, 0), wall_m)
-	solid(Vector3(0.4, 4.1, 28), Vector3(14, 1.9, 0), wall_m)
-	solid(Vector3(0.4, 3.2, 9), Vector3(-6, 1.6, -5), wall_m)
-	solid(Vector3(0.4, 3.2, 8), Vector3(6, 1.6, 4), wall_m)
-	solid(Vector3(8, 3.2, 0.4), Vector3(-9, 1.6, 5), wall_m)
-	solid(Vector3(7, 3.2, 0.4), Vector3(9, 1.6, -4), wall_m)
+	solid(Vector3(0.4, 3.2, 9), Vector3(ox - 6, 1.6, -5), wall_m)
+	solid(Vector3(0.4, 3.2, 8), Vector3(ox + 6, 1.6, 4), wall_m)
+	solid(Vector3(8, 3.2, 0.4), Vector3(ox - 9, 1.6, 5), wall_m)
+	solid(Vector3(7, 3.2, 0.4), Vector3(ox + 9, 1.6, -4), wall_m)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	for z in [-9.0, -3.0, 3.0, 9.0]:
-		_shelf(Vector3(-13.0, 1.3, z), Vector3(0.5, 2.5, 3.2), wood, rng)
-		_shelf(Vector3(13.0, 1.3, z), Vector3(0.5, 2.5, 3.2), wood, rng)
+		_shelf(Vector3(ox - 13.0, 1.3, z), Vector3(0.5, 2.5, 3.2), wood, rng)
+		_shelf(Vector3(ox + 13.0, 1.3, z), Vector3(0.5, 2.5, 3.2), wood, rng)
 	for x in [-9.0, 9.0]:
-		_shelf(Vector3(x, 1.3, 13.0), Vector3(3.2, 2.5, 0.5), wood, rng)
-		_shelf(Vector3(x, 1.3, -13.0), Vector3(3.2, 2.5, 0.5), wood, rng)
-	lamp(Vector3(-9, 3.1, -8), Color(1.0, 0.76, 0.46), 2.6, 13.0)
-	lamp(Vector3(9, 3.1, 1), Color(1.0, 0.76, 0.46), 2.4, 13.0)
-	lamp(Vector3(-2, 3.1, 9.5), Color(1.0, 0.72, 0.42), 2.2, 12.0)
-	lamp(Vector3(10, 3.1, 10), Color(1.0, 0.7, 0.42), 1.6, 10.0)
-	_wardrobe(Vector3(-10.5, 0, 11.6), 180.0)
-	_wardrobe(Vector3(10.5, 0, 11.6), 180.0)
-	_wardrobe(Vector3(11.9, 0, -9.0), 270.0)
-	_wardrobe(Vector3(-11.9, 0, -8.0), 90.0)
-	for wp in [Vector3(-9, 1.5, -8), Vector3(9, 1.5, -6), Vector3(9, 1.5, 6), Vector3(-8, 1.5, 8), Vector3(0, 1.5, 0)]:
-		waypoints.append(wp)
+		_shelf(Vector3(ox + x, 1.3, 13.0), Vector3(3.2, 2.5, 0.5), wood, rng)
+		_shelf(Vector3(ox + x, 1.3, -13.0), Vector3(3.2, 2.5, 0.5), wood, rng)
+	lamp(0, Vector3(ox - 9, 3.1, -8), Color(1.0, 0.76, 0.46), 2.6, 13.0)
+	lamp(0, Vector3(ox + 9, 3.1, 1), Color(1.0, 0.76, 0.46), 2.4, 13.0)
+	lamp(0, Vector3(ox - 2, 3.1, 9.5), Color(1.0, 0.72, 0.42), 2.2, 12.0)
+	lamp(0, Vector3(ox + 10, 3.1, 10), Color(1.0, 0.7, 0.42), 1.6, 10.0)
+	_wardrobe(0, Vector3(ox - 10.5, 0, 11.6), 180.0)
+	_wardrobe(0, Vector3(ox + 10.5, 0, 11.6), 180.0)
+	_wardrobe(0, Vector3(ox + 11.9, 0, -9.0), 270.0)
+	_wardrobe(0, Vector3(ox - 11.9, 0, -8.0), 90.0)
+	var km := emit_mat(Color(0.95, 0.8, 0.3), Color(1.0, 0.8, 0.25), 2.8, 0.3)
+	var kn := Node3D.new()
+	kn.position = Vector3(ox - 9.2, 1.06, -9.2)
+	add_child(kn)
+	prop(Vector3(0.22, 0.03, 0.05), Vector3(0, 0.03, 0), km, kn)
+	prop(Vector3(0.07, 0.03, 0.07), Vector3(0.14, 0.03, 0), km, kn)
+	room_nodes[0] = {"node": kn, "pos": kn.position}
+	room_wps[0].append(Vector3(ox - 9, 1.6, -8))
+	room_wps[0].append(Vector3(ox + 9, 1.6, 6))
+	room_wps[0].append(Vector3(ox, 1.6, 0))
+
+func _build_cellar(ox: float) -> void:
+	var pillar_m := mat(Color(0.5, 0.48, 0.45), 0.95, "wall_c.jpg", Vector3(2, 3, 2), "wall_n.jpg")
+	for px in [-4.0, 4.0]:
+		for pz in [-4.0, 4.0]:
+			solid(Vector3(1.3, 3.6, 1.3), Vector3(ox + px, 1.8, pz), pillar_m)
+	lamp(1, Vector3(ox - 5.5, 2.9, 5.5), Color(1.0, 0.62, 0.35), 1.3, 9.0)
+	lamp(1, Vector3(ox + 5.5, 2.9, -5.5), Color(1.0, 0.62, 0.35), 1.3, 9.0)
+	_wardrobe(1, Vector3(ox - 8.5, 0, 7.0), 90.0)
+	_wardrobe(1, Vector3(ox + 8.5, 0, -7.0), 270.0)
+	mdl("washer", Vector3(ox - 7, 0, -8.4), 1.1)
+	mdl("dryer", Vector3(ox - 5.2, 0, -8.4), 1.1)
+	mdl("cardboardBoxClosed", Vector3(ox + 7.5, 0, 7.5), 0.8)
+	mdl("cardboardBoxOpen", Vector3(ox + 9, 0, 7.2), 0.8)
+	mdl("trashcan", Vector3(ox - 8.6, 0, -4), 0.9)
+	mdl("cabinetBed", Vector3(ox + 8.4, 0, 3), 1.2)
+	var fm := emit_mat(Color(0.5, 0.5, 0.52), Color(1.0, 0.6, 0.2), 0.3, 0.6)
+	var fn := Node3D.new()
+	fn.position = Vector3(ox - 9.4, 1.35, -9.4)
+	add_child(fn)
+	prop(Vector3(0.7, 0.9, 0.22), Vector3(0, 0, 0), fm, fn)
+	prop(Vector3(0.16, 0.5, 0.14), Vector3(0.3, 0.0, 0.16), mat(Color(0.7, 0.2, 0.15), 0.5), fn)
+	room_nodes[1] = {"node": fn, "pos": fn.position, "mat": fm}
+
+func _build_attic(ox: float) -> void:
+	var beam := mat(Color(0.35, 0.24, 0.15), 0.85, "wood_c.jpg", Vector3(2, 2, 2), "wood_n.jpg")
+	for i in range(5):
+		solid(Vector3(0.35, 0.35, 14), Vector3(ox - 7 + i * 3.5, 3.3, 0), beam)
+	for px in [-5.0, 5.0]:
+		for pz in [-2.5, 2.5]:
+			solid(Vector3(0.4, 3.2, 0.4), Vector3(ox + px, 1.6, pz), beam)
+	lamp(2, Vector3(ox - 4.5, 2.7, 0), Color(1.0, 0.7, 0.42), 1.2, 8.5)
+	lamp(2, Vector3(ox + 4.5, 2.7, 0), Color(1.0, 0.7, 0.42), 1.2, 8.5)
+	_wardrobe(2, Vector3(ox - 8.2, 0, 4), 90.0)
+	_wardrobe(2, Vector3(ox + 8.2, 0, 4), 270.0)
+	mdl("bedSingle", Vector3(ox - 6, 0, -4.5), 1.9)
+	mdl("bedDouble", Vector3(ox + 6, 0, -4.5), 2.2)
+	mdl("cardboardBoxClosed", Vector3(ox - 7.5, 0, -1.5), 0.9)
+	mdl("coatRackStanding", Vector3(ox + 7.6, 0, -1), 1.8)
+	mdl("tableCoffee", Vector3(ox, 0, 2.5), 1.3)
+	var lm := emit_mat(Color(1.0, 0.85, 0.5), Color(1.0, 0.75, 0.35), 3.0, 0.4)
+	var ln := Node3D.new()
+	ln.position = Vector3(ox + 2.6, 1.15, 2.5)
+	add_child(ln)
+	prop(Vector3(0.24, 0.34, 0.24), Vector3.ZERO, lm, ln)
+	room_nodes[2] = {"node": ln, "pos": ln.position}
+
+func _build_kitchen(ox: float) -> void:
+	lamp(3, Vector3(ox, 2.8, 1.5), Color(1.0, 0.82, 0.55), 1.3, 8.0)
+	lamp(3, Vector3(ox - 5.5, 2.5, 3.5), Color(1.0, 0.75, 0.45), 1.1, 7.0)
+	_wardrobe(3, Vector3(ox - 7.2, 0, 4.4), 90.0)
+	_wardrobe(3, Vector3(ox + 7.2, 0, -3.0), 270.0)
+	mdl("kitchenCabinet", Vector3(ox - 6.9, 0, -2.5), 1.0)
+	mdl("kitchenCabinetDrawer", Vector3(ox - 6.9, 0, -1.5), 1.0)
+	mdl("kitchenStove", Vector3(ox - 6.9, 0, -0.3), 1.0)
+	mdl("kitchenSink", Vector3(ox - 6.9, 0, 1.2), 1.0)
+	mdl("kitchenFridge", Vector3(ox - 6.9, 0, 3.0), 2.0)
+	mdl("kitchenMicrowave", Vector3(ox - 6.9, 1.0, -2.5), 0.5)
+	mdl("kitchenCabinetUpper", Vector3(ox - 7.2, 1.5, -1.6), 0.7)
+	mdl("table", Vector3(ox + 1.5, 0, 1.0), 1.6)
+	mdl("chair", Vector3(ox + 0.1, 0, 1.0), 1.0, 90.0)
+	mdl("chair", Vector3(ox + 2.9, 0, 1.0), 1.0, 270.0)
+	mdl("trashcan", Vector3(ox + 6.8, 0, 4.6), 0.9)
+	var pm := emit_mat(Color(0.15, 0.15, 0.16), Color(0.2, 0.9, 0.4), 0.5, 0.6)
+	var pn := Node3D.new()
+	pn.position = Vector3(ox + 7.4, 1.25, -4.6)
+	add_child(pn)
+	prop(Vector3(0.28, 0.5, 0.16), Vector3.ZERO, pm, pn)
+	room_nodes[3] = {"node": pn, "pos": pn.position}
+
+func _build_bath(ox: float) -> void:
+	lamp(4, Vector3(ox, 2.7, 0.6), Color(0.85, 0.92, 1.0), 1.0, 7.5)
+	_wardrobe(4, Vector3(ox - 4.1, 0, 2.2), 90.0)
+	mdl("bathtub", Vector3(ox - 1.8, 0, -3.2), 1.8)
+	mdl("shower", Vector3(ox - 0.2, 0, -3.3), 1.2)
+	mdl("toilet", Vector3(ox + 3.4, 0, -3.2), 0.9)
+	mdl("bathroomSink", Vector3(ox + 4.3, 0, 0.8), 0.9)
+	mdl("bathroomMirror", Vector3(ox + 4.7, 1.4, 0.8), 0.9)
+	var wm := emit_mat(Color(0.5, 0.65, 0.8), Color(0.45, 0.6, 0.85), 1.2, 0.3)
+	var wn := Node3D.new()
+	wn.position = Vector3(ox, 1.8, -3.6)
+	add_child(wn)
+	prop(Vector3(1.4, 1.1, 0.14), Vector3.ZERO, wm, wn)
+	room_nodes[4] = {"node": wn, "pos": wn.position}
 
 func _player() -> void:
 	player = CharacterBody3D.new()
@@ -455,32 +643,6 @@ func _moth() -> void:
 	root.add_child(glow)
 	rig = [piv[1], piv[0], piv[3], piv[2], head_pivot, ants[0], ants[1], root]
 
-func _props() -> void:
-	var dm := emit_mat(Color(0.3, 0.45, 0.3), Color(0.2, 0.9, 0.35), 0.25, 0.6)
-	door_node = Node3D.new()
-	door_node.position = Vector3(0.0, 0.0, -13.75)
-	add_child(door_node)
-	prop(Vector3(2.4, 3.2, 0.24), Vector3(0, 1.6, 0), dm, door_node)
-	prop(Vector3(0.5, 0.16, 0.14), Vector3(0.95, 1.5, 0.16), mat(Color(0.75, 0.65, 0.3), 0.4, "", Vector3.ONE, "", 0.8), door_node)
-	door_node.set_meta("mat", dm)
-	var table := mat(Color(0.22, 0.15, 0.1), 0.8, "wood_c.jpg", Vector3(1, 1, 1), "wood_n.jpg")
-	solid(Vector3(0.9, 0.08, 0.5), Vector3(-9.2, 0.95, -9.2), table)
-	for lx in [-0.38, 0.38]:
-		for lz in [-0.18, 0.18]:
-			prop(Vector3(0.08, 0.92, 0.08), Vector3(-9.2 + lx, 0.46, -9.2 + lz), table)
-	key_node = Node3D.new()
-	key_node.position = Vector3(-9.2, 1.06, -9.2)
-	add_child(key_node)
-	var km := emit_mat(Color(0.95, 0.8, 0.3), Color(1.0, 0.8, 0.25), 2.8, 0.3)
-	prop(Vector3(0.22, 0.03, 0.05), Vector3(0, 0.03, 0), km, key_node)
-	prop(Vector3(0.07, 0.03, 0.07), Vector3(0.14, 0.03, 0), km, key_node)
-	prop(Vector3(0.05, 0.03, 0.04), Vector3(-0.11, 0.03, 0.03), km, key_node)
-	var kl := OmniLight3D.new()
-	kl.light_color = Color(1.0, 0.8, 0.3)
-	kl.light_energy = 1.2
-	kl.omni_range = 2.5
-	key_node.add_child(kl)
-
 func _audio() -> void:
 	music = _mk("res://assets/aud/track_main.mp3", -16.0, true)
 	heart = _mk("res://assets/aud/extra_th.mp3", -40.0, true)
@@ -523,13 +685,13 @@ func _ui() -> void:
 	st_fill.size = Vector2(222, 6)
 	hud.add_child(st_fill)
 	obj_label = Label.new()
-	obj_label.text = "Find the front door key"
+	obj_label.text = ""
 	obj_label.anchor_left = 1.0
 	obj_label.anchor_right = 1.0
-	obj_label.offset_left = -320
+	obj_label.offset_left = -360
 	obj_label.offset_right = -16
 	obj_label.offset_top = 16
-	obj_label.offset_bottom = 48
+	obj_label.offset_bottom = 56
 	obj_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	obj_label.add_theme_font_size_override("font_size", 20)
 	obj_label.add_theme_color_override("font_color", Color(0.95, 0.9, 0.78))
@@ -542,7 +704,7 @@ func _ui() -> void:
 	msg_label.offset_left = -320
 	msg_label.offset_right = 320
 	msg_label.offset_top = -128
-	msg_label.offset_bottom = -88
+	msg_label.offset_bottom = -80
 	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	msg_label.add_theme_font_size_override("font_size", 22)
 	msg_label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.7))
@@ -552,22 +714,24 @@ func _ui() -> void:
 	red.set_anchors_preset(Control.PRESET_FULL_RECT)
 	red.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(red)
-	var btns := [["TORCH", 1.0, 1.0, -122, -122, -26, -26, "torch"], ["RUN", 1.0, 1.0, -122, -218, -26, -126, "run"], ["USE", 1.0, 1.0, -218, -218, -126, -126, "use"], ["II", 1.0, 0.0, -70, 16, -16, 70, "pause"]]
-	for bc in btns:
+	var btns := [["TORCH", "torch"], ["RUN", "run"], ["USE", "use"], ["II", "pause"]]
+	var bpos := [[-122, -122, -26, -26], [-122, -218, -26, -126], [-218, -218, -126, -126], [-70, 16, -16, 70]]
+	for i in range(btns.size()):
 		var b := Button.new()
-		b.text = bc[0]
-		b.anchor_left = bc[1]
-		b.anchor_top = bc[2]
-		b.anchor_right = bc[1]
-		b.anchor_bottom = bc[2]
-		b.offset_left = bc[3]
-		b.offset_top = bc[4]
-		b.offset_right = bc[5]
-		b.offset_bottom = bc[6]
+		b.text = btns[i][0]
+		var anchor_y: float = 1.0 if i < 3 else 0.0
+		b.anchor_left = 1.0
+		b.anchor_top = anchor_y
+		b.anchor_right = 1.0
+		b.anchor_bottom = anchor_y
+		b.offset_left = bpos[i][0]
+		b.offset_top = bpos[i][1]
+		b.offset_right = bpos[i][2]
+		b.offset_bottom = bpos[i][3]
 		b.add_theme_font_size_override("font_size", 16)
 		b.focus_mode = Control.FOCUS_NONE
 		hud.add_child(b)
-		var act: String = bc[7]
+		var act: String = btns[i][1]
 		if act == "torch":
 			b.pressed.connect(_toggle_torch)
 		elif act == "run":
@@ -656,9 +820,9 @@ func _ui() -> void:
 	mtitle.add_theme_color_override("font_color", Color(0.95, 0.9, 0.77))
 	mbox.add_child(mtitle)
 	var msub := Label.new()
-	msub.text = "The Library"
+	msub.text = "One night. Five rooms. Keep the dark."
 	msub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	msub.add_theme_font_size_override("font_size", 22)
+	msub.add_theme_font_size_override("font_size", 20)
 	msub.add_theme_color_override("font_color", Color(0.72, 0.6, 0.45))
 	mbox.add_child(msub)
 	play_btn = Button.new()
@@ -676,7 +840,7 @@ func _ui() -> void:
 	mquit.pressed.connect(func() -> void: get_tree().quit())
 	mbox.add_child(mquit)
 	var mhelp := Label.new()
-	mhelp.text = "WASD move · Shift run · C crouch · F torch · E use · Esc pause\nShe hears you run. Hide in wardrobes. Find the key, reach the front door."
+	mhelp.text = "WASD move · Shift run · C crouch · F torch · E use · Esc pause\nShe hears you run. Hide in wardrobes."
 	mhelp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mhelp.add_theme_font_size_override("font_size", 15)
 	mhelp.add_theme_color_override("font_color", Color(0.6, 0.58, 0.66))
@@ -684,7 +848,7 @@ func _ui() -> void:
 
 func _say(s: String) -> void:
 	msg_label.text = s
-	msg_t = 2.8
+	msg_t = 3.2
 
 func _show_menu() -> void:
 	state = "menu"
@@ -704,7 +868,43 @@ func _start_game() -> void:
 		heart.play()
 	if voice.stream != null:
 		voice.play()
-	_say("Find the front door key. Stay quiet.")
+	_enter_chapter(0)
+
+func _enter_chapter(i: int) -> void:
+	chapter = i
+	var r = RM[i]
+	var ox: float = r["ox"]
+	var d: float = r["d"]
+	player.position = Vector3(ox, 0.3, d * 0.5 - 2.0)
+	yaw = 0.0
+	pitch = 0.0
+	vel = Vector3.ZERO
+	hp = 100.0
+	obj_done = false
+	phone_hold = 0.0
+	hiding = false
+	moth.position = Vector3(ox - r["w"] * 0.25, 2.2, -d * 0.25)
+	moth.visible = true
+	mstate = "patrol"
+	wpi = 0
+	waypoints = room_wps[i]
+	spots = room_spots[i]
+	var o: String = room_obj[i]
+	if o == "key":
+		obj_label.text = "Find the front door key"
+		_say("Chapter 1 — The Library. Find her key.")
+	elif o == "fuse":
+		obj_label.text = "Restore the power"
+		_say("Chapter 2 — The Cellar. Find the fuse box.")
+	elif o == "lantern":
+		obj_label.text = "Find her lantern"
+		_say("Chapter 3 — The Attic. Find the lantern.")
+	elif o == "phone":
+		obj_label.text = "Call for help"
+		_say("Chapter 4 — The Kitchen. Use the phone.")
+	else:
+		obj_label.text = "Climb out the window"
+		_say("Chapter 5 — The Bathroom. The window is the way out.")
 
 func _toggle_torch() -> void:
 	if battery > 0.0 and state == "playing":
@@ -746,6 +946,9 @@ func _damage(amount: float, from: Vector3) -> void:
 	if hp <= 0.0:
 		_end_game(false)
 
+func _near(p: Vector3, r: float) -> bool:
+	return Vector2(p.x - player.position.x, p.z - player.position.z).length() < r
+
 func _nearest_spot() -> int:
 	var best := -1
 	var bd := 2.4
@@ -764,25 +967,67 @@ func _use() -> void:
 	if hiding:
 		_hide_exit()
 		return
-	if not has_key and key_node != null and key_node.visible:
-		if Vector2(key_node.position.x - player.position.x, key_node.position.z - player.position.z).length() < 2.0:
-			has_key = true
-			key_node.queue_free()
-			key_node = null
-			obj_label.text = "Unlock the front door"
-			_say("Front door key taken. The door is at the far end.")
+	var o: String = room_obj[chapter]
+	if not obj_done:
+		if o == "key":
+			var nd = room_nodes[0].get("node")
+			if nd != null and _near(nd.position, 2.0):
+				obj_done = true
+				has_key = true
+				nd.queue_free()
+				obj_label.text = "Unlock the front door"
+				_say("Her key. The door waits at the far end.")
+				return
+		elif o == "fuse":
+			var nd = room_nodes[1].get("node")
+			if nd != null and _near(nd.position, 2.4):
+				obj_done = true
+				power = true
+				var fm = room_nodes[1].get("mat")
+				if fm != null:
+					(fm as StandardMaterial3D).emission_energy_multiplier = 3.0
+				for e in lamps:
+					e[1] = float(e[1]) * 1.9
+				obj_label.text = "Get out"
+				_say("Power restored. She cannot stand the light now.")
+				return
+		elif o == "lantern":
+			var nd = room_nodes[2].get("node")
+			if nd != null and _near(nd.position, 2.2):
+				obj_done = true
+				has_lantern = true
+				nd.queue_free()
+				obj_label.text = "Get out"
+				_say("The lantern is lit. She will not come near it.")
+				return
+		elif o == "phone":
 			return
-	if has_key and Vector2(door_node.position.x - player.position.x, door_node.position.z - player.position.z).length() < 2.4:
-		if not door_open:
-			door_open = true
-			var dm = door_node.get_meta("mat")
-			(dm as StandardMaterial3D).emission_energy_multiplier = 2.6
-			obj_label.text = "Get out"
-			_say("The lock turns. Go.")
-		return
-	var si := _nearest_spot()
-	if si >= 0:
-		_hide_enter(si)
+		else:
+			var nd = room_nodes[4].get("node")
+			if nd != null and _near(nd.position, 2.4):
+				_end_game(true)
+				return
+	if obj_done:
+		var dn: Node3D = room_doors[chapter]
+		if chapter < 4 and _near(dn.position, 2.4):
+			if not door_opened(chapter):
+				_light_door(chapter)
+				_say("The way is open. Go.")
+				return
+	elif o != "phone":
+		var si := _nearest_spot()
+		if si >= 0:
+			_hide_enter(si)
+			return
+	var si2 := _nearest_spot()
+	if si2 >= 0:
+		_hide_enter(si2)
+
+func door_opened(i: int) -> bool:
+	return (room_mats[i] as StandardMaterial3D).emission_energy_multiplier > 1.0
+
+func _light_door(i: int) -> void:
+	(room_mats[i] as StandardMaterial3D).emission_energy_multiplier = 2.6
 
 func _hide_enter(i: int) -> void:
 	hiding = true
@@ -842,8 +1087,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		var dpos: Vector2 = event.position
 		if event.index == joy_id:
-			var d: Vector2 = (dpos - joy_origin) / 64.0
-			touch_joy = d.limit_length(1.0)
+			var dv: Vector2 = (dpos - joy_origin) / 64.0
+			touch_joy = dv.limit_length(1.0)
 		elif event.index == look_id:
 			var dd: Vector2 = dpos - look_last
 			look_last = dpos
@@ -856,6 +1101,14 @@ func _los(from: Vector3, to: Vector3) -> bool:
 	q.exclude = [player.get_rid()]
 	var hit := space.intersect_ray(q)
 	return hit.is_empty()
+
+func _player_bright() -> bool:
+	if torch_on:
+		return true
+	if power:
+		var ox: float = RM[chapter]["ox"]
+		return abs(player.position.x - ox) < 0.1 or true
+	return false
 
 func _process(delta: float) -> void:
 	if Input.is_joy_button_pressed(0, JOY_BUTTON_START):
@@ -881,7 +1134,7 @@ func _process(delta: float) -> void:
 	elif stamina < 100.0:
 		stamina = min(100.0, stamina + 12.0 * delta)
 	if torch_on:
-		battery = max(0.0, battery - 1.3 * delta)
+		battery = max(0.0, battery - 1.2 * delta)
 		if battery <= 0.0:
 			torch_on = false
 			torch.visible = false
@@ -930,14 +1183,34 @@ func _process(delta: float) -> void:
 			dl.rotation.y = 0.0
 			dr.rotation.y = 0.0
 			cam.position.y = 1.45
-	if msg_t <= 0.0:
+	var o: String = room_obj[chapter]
+	if o == "phone" and not obj_done and not hiding and _near(room_nodes[3].get("node").position, 2.6):
+		var held: bool = Input.is_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_A)
+		if held and not moving:
+			phone_hold += delta
+			msg_label.text = "Calling... " + str(int(phone_hold * 100.0 / 3.0)) + "%"
+			if phone_hold >= 3.0:
+				obj_done = true
+				obj_label.text = "Get out"
+				_say("Help is coming. Get to the door!")
+		else:
+			phone_hold = max(0.0, phone_hold - delta)
+	elif msg_t <= 0.0:
 		var p := ""
 		if hiding:
 			p = "E - leave the wardrobe"
-		elif not has_key and key_node != null and Vector2(key_node.position.x - player.position.x, key_node.position.z - player.position.z).length() < 2.0:
+		elif not obj_done and o == "key" and _near(room_nodes[0].get("node").position, 2.0):
 			p = "E - take the key"
-		elif has_key and Vector2(door_node.position.x - player.position.x, door_node.position.z - player.position.z).length() < 2.4:
-			p = "E - unlock the front door"
+		elif not obj_done and o == "fuse" and _near(room_nodes[1].get("node").position, 2.4):
+			p = "E - throw the fuse"
+		elif not obj_done and o == "lantern" and _near(room_nodes[2].get("node").position, 2.2):
+			p = "E - take the lantern"
+		elif not obj_done and o == "phone" and _near(room_nodes[3].get("node").position, 2.6):
+			p = "Hold E - call for help"
+		elif not obj_done and o == "window" and _near(room_nodes[4].get("node").position, 2.4):
+			p = "E - climb out"
+		elif obj_done and chapter < 4 and _near(room_doors[chapter].position, 2.4):
+			p = "E - open the door"
 		elif _nearest_spot() >= 0:
 			p = "E - hide in the wardrobe"
 		msg_label.text = p
@@ -954,16 +1227,20 @@ func _process(delta: float) -> void:
 		(rig[6] as Node3D).rotation.x = sin(moth_t * 2.1 + 0.6) * 0.18
 		(rig[7] as Node3D).position.y = sin(moth_t * 2.4) * 0.06
 	_ai(delta, moving, want_sprint)
-	var d: float = player.global_position.distance_to(moth.position)
-	heart.volume_db = lerpf(-40.0, -8.0, clampf(1.0 - d / 14.0, 0.0, 1.0))
-	if door_open and Vector2(door_node.position.x - player.position.x, door_node.position.z - player.position.z).length() < 1.8:
-		_end_game(true)
+	var dd: float = player.global_position.distance_to(moth.position)
+	heart.volume_db = lerpf(-40.0, -8.0, clampf(1.0 - dd / 14.0, 0.0, 1.0))
+	if chapter < 4 and obj_done and door_opened(chapter) and _near(room_doors[chapter].position, 1.6):
+		_enter_chapter(chapter + 1)
 
 func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 	var ppos: Vector3 = player.global_position + Vector3(0, 1.3, 0)
 	var mpos: Vector3 = moth.position
 	var to_p: Vector3 = ppos - mpos
 	var dist: float = to_p.length()
+	var safe: bool = has_lantern and dist < 5.5
+	if safe:
+		moth.position -= to_p.normalized() * 2.2 * delta
+		return
 	var sees := false
 	if not hiding:
 		if dist < 26.0 and _los(mpos, ppos):
@@ -974,6 +1251,13 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 	else:
 		if hide_known:
 			sees = true
+	if power and not hiding and not obj_done and false:
+		sees = false
+	if power and _player_bright() and not hiding and not torch_on:
+		if dist < 8.0:
+			moth.position -= to_p.normalized() * 2.4 * delta
+			glow.light_energy = 0.5
+			return
 	if sees:
 		if mstate != "chase":
 			mstate = "chase"
@@ -990,14 +1274,10 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 		flee_t = 2.2
 	var speed := 1.5
 	if mstate == "chase":
-		if hiding and hide_known:
-			speed = 2.6
-		else:
-			speed = 2.9
 		var tgt: Vector3 = hide_spot[0].position + Vector3(0, 1.3, 0) if (hiding and hide_known) else last_seen
 		var dir: Vector3 = tgt - moth.position
 		if dir.length() > 0.35:
-			moth.position += dir.normalized() * speed * delta
+			moth.position += dir.normalized() * 2.9 * delta
 		if not sees:
 			lost_t += delta
 			if lost_t > 2.2:
@@ -1022,7 +1302,7 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 			else:
 				moth.position += dir3.normalized() * 1.5 * delta
 		glow.light_energy = 0.8
-	if not hiding and dist < 1.9 and hit_cd <= 0.0:
+	if not hiding and dist < 1.9 and hit_cd <= 0.0 and not (power and torch_on):
 		hit_cd = 2.2
 		_damage(25.0, moth.position)
 	elif hiding and hide_known and hide_anim >= 1.0 and Vector2(hide_spot[0].position.x - moth.position.x, hide_spot[0].position.z - moth.position.z).length() < 1.6 and hit_cd <= 0.0:
