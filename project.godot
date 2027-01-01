@@ -15,6 +15,7 @@ boot_splash/fullsize=false
 [autoload]
 
 Arms="*res://scripts/arms.gd"
+Perf="*res://scripts/perf.gd"
 
 [display]
 
