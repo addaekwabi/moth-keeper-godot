@@ -123,6 +123,8 @@ var bot_probe_tag := ""
 var bot_restore_pos := Vector3.ZERO
 var bot_restore_t := 0.0
 var bot_alt_t := 0.0
+var cc0_count := 0
+var cc0_missing := 0
 var bot_gate_t := 0.0
 var lamps: Array = []
 var waypoints: Array = []
@@ -845,6 +847,50 @@ func _wardrobe(idx: int, pos: Vector3, face_y: float) -> void:
 	prop(Vector3(0.48, 2.0, 0.06), Vector3(-0.24, 0, 0), wood, dr)
 	room_spots[idx].append([root, dl, dr, pos])
 
+func _cc0(nm: String, pos: Vector3, yaw: float) -> void:
+	var p := "res://assets/cc0/props/" + nm + ".glb"
+	if not ResourceLoader.exists(p):
+		cc0_missing += 1
+		return
+	var ps: PackedScene = load(p) as PackedScene
+	if ps == null:
+		cc0_missing += 1
+		return
+	var nd: Node = ps.instantiate()
+	if nd == null or not (nd is Node3D):
+		cc0_missing += 1
+		return
+	var n3: Node3D = nd as Node3D
+	n3.position = pos
+	n3.rotation.y = yaw
+	add_child(n3)
+	cc0_count += 1
+
+func _cc0_dress(idx: int, ox: float, w: float, d: float) -> void:
+	if idx == 0:
+		_cc0("desk", Vector3(ox + w * 0.5 - 0.9, 0.0, 6.4), -PI * 0.5)
+		_cc0("filing_cabinet", Vector3(ox + w * 0.5 - 0.75, 0.0, 8.6), -PI * 0.5)
+	elif idx == 1:
+		_cc0("hearth", Vector3(ox - w * 0.5 + 0.55, 0.0, 1.0), PI * 0.5)
+		_cc0("table", Vector3(ox + 5.6, 0.0, 5.0), 0.4)
+		_cc0("stool", Vector3(ox + 4.7, 0.0, 5.6), 0.0)
+	elif idx == 2:
+		_cc0("wardrobe", Vector3(ox - w * 0.5 + 0.62, 0.0, 1.0), PI * 0.5)
+		_cc0("bed", Vector3(ox + w * 0.5 - 1.55, 0.0, 1.6), -PI * 0.5)
+		_cc0("nightstand", Vector3(ox + w * 0.5 - 0.55, 0.0, 3.6), -PI * 0.5)
+		_cc0("lantern", Vector3(ox - w * 0.5 + 1.2, 0.86, 3.0), 0.0)
+	elif idx == 3:
+		_cc0("fridge", Vector3(ox - w * 0.5 + 0.6, 0.0, -3.4), PI * 0.5)
+		_cc0("range_cooker", Vector3(ox - w * 0.5 + 0.6, 0.0, -1.6), PI * 0.5)
+		_cc0("sink_unit", Vector3(ox - w * 0.5 + 0.6, 0.0, 0.6), PI * 0.5)
+		_cc0("desk", Vector3(ox + w * 0.5 - 0.9, 0.0, 2.4), -PI * 0.5)
+		_cc0("phone", Vector3(ox + w * 0.5 - 1.0, 0.78, 2.4), -PI * 0.5)
+	elif idx == 4:
+		_cc0("bath", Vector3(ox - w * 0.5 + 0.95, 0.0, 2.3), PI * 0.5)
+		_cc0("vanity", Vector3(ox + w * 0.5 - 0.45, 0.0, -2.4), -PI * 0.5)
+		_cc0("washstand", Vector3(ox + w * 0.5 - 0.4, 0.0, 2.5), -PI * 0.5)
+	print("MK_CC0_PROPS total=" + str(cc0_count + cc0_missing) + " missing=" + str(cc0_missing))
+
 func _dress(idx: int, ox: float, w: float, d: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 100 + idx * 7
@@ -943,6 +989,7 @@ func _build_room(idx: int) -> void:
 	else:
 		_build_bath(ox)
 	_dress(idx, ox, w, d)
+	_cc0_dress(idx, ox, w, d)
 	if idx == 2:
 		var fg := Node3D.new()
 		var fmat := StandardMaterial3D.new()
@@ -3184,11 +3231,6 @@ func _bot_probes() -> bool:
 			player.position = px2
 			vel = pv2
 			moth.position = Vector3(float(RM[0]["ox"]) - 7.0, 2.2, -7.0)
-		if not bot_seen.has("p_alt") and alt_root != null:
-			bot_seen["p_alt"] = true
-			set_stalker_alt = true
-			bot_alt_t = 1.4
-			_bot_want("bot_alt_stalker")
 		if not bot_seen.has("p_dtrans"):
 			bot_seen["p_dtrans"] = true
 			_start_transition(0)
@@ -3202,6 +3244,11 @@ func _bot_probes() -> bool:
 			vel = Vector3.ZERO
 			bot_restore_t = 0.5
 			return true
+		if not bot_seen.has("p_alt") and alt_root != null:
+			bot_seen["p_alt"] = true
+			set_stalker_alt = true
+			bot_alt_t = 1.4
+			_bot_want("bot_alt_stalker")
 	elif chapter == 1:
 		if not bot_seen.has("p_wolf") and not obj_done and not bot_probe_on:
 			bot_seen["p_wolf"] = true
