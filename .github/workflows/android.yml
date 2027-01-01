@@ -79,7 +79,7 @@ jobs:
       - name: Release
         run: |
           gh release view apk-latest >/dev/null 2>&1 || gh release create apk-latest --title "Moth Keeper (Godot) APK" --latest --notes "APK build"
-          gh release upload apk-latest build/moth-keeper.apk --clobber
-          for f in shots/*.png; do if [ -f "$f" ]; then gh release upload apk-latest "$f" --clobber; fi; done
+          for i in 1 2 3 4 5; do gh release upload apk-latest build/moth-keeper.apk --clobber && break; echo "retry apk $i"; sleep 8; done
+          for f in shots/*.png; do if [ -f "$f" ]; then for i in 1 2 3 4; do gh release upload apk-latest "$f" --clobber && break; echo "retry $f $i"; sleep 5; done; fi; done
         env:
           GH_TOKEN: ${{ github.token }}
