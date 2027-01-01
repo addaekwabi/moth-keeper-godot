@@ -9,10 +9,6 @@ var bob_t := 0.0
 var last_hp := 100.0
 var flinch := 0.0
 var chase: AudioStreamPlayer
-var vk: AudioStreamPlayer
-var ve: AudioStreamPlayer
-var key_prev := false
-var end_played := false
 var wolf: Node3D
 var wskel: Skeleton3D
 var wbase := {}
@@ -30,12 +26,12 @@ var mb := {}
 var mt := 0.0
 var moth_hit := 0.0
 var moth_prev_cd := 0.0
+var scene_ref: Node
+var glow: OmniLight3D
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	chase = _mk("res://assets/aud/extra_ch.mp3", -16.0, true)
-	vk = _mk("res://assets/aud/voice_k.mp3", -3.0, false)
-	ve = _mk("res://assets/aud/voice_e.mp3", -3.0, false)
 
 func _mk(path: String, db: float, loop: bool) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
@@ -48,18 +44,43 @@ func _mk(path: String, db: float, loop: bool) -> AudioStreamPlayer:
 	add_child(p)
 	return p
 
+func _reset_for(scene: Node) -> void:
+	scene_ref = scene
+	done = false
+	props_done = false
+	moth_done = false
+	inst = null
+	last_hp = 100.0
+	flinch = 0.0
+	wolf = null
+	wskel = null
+	wbase = {}
+	wb = {}
+	last_ch = -1
+	wolf_cd = 0.0
+	wolf_t = 0.0
+	wolf_lunge = 0.0
+	mskel = null
+	mobj = null
+	mbase = {}
+	mb = {}
+	mt = 0.0
+	moth_hit = 0.0
+	moth_prev_cd = 0.0
+	glow = null
+
 func _process(delta: float) -> void:
 	var cur := get_tree().current_scene
 	if cur == null:
 		return
+	if cur != scene_ref:
+		_reset_for(cur)
 	if not ("state" in cur and "cam" in cur):
 		return
 	var st := str(cur.state)
-	if st == "won" and not end_played:
-		end_played = true
-		if ve.stream != null:
-			ve.play()
-	if st != "playing":
+	if st != "playing" and st != "intro":
+		if chase.playing:
+			chase.stop()
 		return
 	if not done:
 		done = true
@@ -70,21 +91,19 @@ func _process(delta: float) -> void:
 	if not moth_done:
 		moth_done = true
 		_upgrade_moth(cur)
-	_anim_moth(cur, delta)
-	if "mstate" in cur:
-		if str(cur.mstate) == "chase":
-			if chase.stream != null and not chase.playing:
-				chase.volume_db = -14.0
-				chase.play()
-		elif chase.playing:
+	if st == "playing":
+		_anim_moth(cur, delta)
+		if "mstate" in cur:
+			if str(cur.mstate) == "chase":
+				if chase.stream != null and not chase.playing:
+					chase.volume_db = -14.0
+					chase.play()
+			elif chase.playing:
+				chase.stop()
+		_wolf(cur, delta)
+	else:
+		if chase.playing:
 			chase.stop()
-	if "has_key" in cur:
-		var hk: bool = bool(cur.has_key)
-		if hk and not key_prev:
-			if vk.stream != null:
-				vk.play()
-		key_prev = hk
-	_wolf(cur, delta)
 	if inst == null or not is_instance_valid(inst):
 		return
 	var cam = cur.cam
@@ -117,6 +136,12 @@ func _find_skel(n: Node) -> Skeleton3D:
 		if s != null:
 			return s
 	return null
+
+func _hide_shadows(n: Node) -> void:
+	if n is GeometryInstance3D:
+		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in n.get_children():
+		_hide_shadows(c)
 
 func _setup_skel(sk: Skeleton3D, names: Array, base: Dictionary, bm: Dictionary) -> void:
 	for i in range(sk.get_bone_count()):
@@ -157,14 +182,22 @@ func _upgrade_moth(cur: Node) -> void:
 	var md: float = max(box.size.x, max(box.size.y, box.size.z))
 	if md < 0.0001:
 		md = 1.0
-	var s: float = 1.75 / md
+	var s: float = 1.8 / md
 	mobj.scale = Vector3(s, s, s)
 	var c: Vector3 = box.get_center() * s
-	mobj.position = Vector3(-c.x, -box.position.y * s, -c.z)
+	var base_y: float = (mo as Node3D).position.y
+	mobj.position = Vector3(-c.x, -base_y - box.position.y * s + 0.02, -c.z)
+	_hide_shadows(mobj)
 	mskel = _find_skel(mobj)
+	glow = OmniLight3D.new()
+	glow.light_color = Color(0.72, 0.62, 1.0)
+	glow.light_energy = 0.45
+	glow.omni_range = 4.5
+	glow.position = Vector3(0, 1.1, 0)
+	(mo as Node3D).add_child(glow)
 	if mskel == null:
 		return
-	_setup_skel(mskel, ["LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "LeftFoot", "RightFoot", "Spine", "Chest", "Head", "Neck", "Hips"], mbase, mb)
+	_setup_skel(mskel, ["LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot", "Spine", "Chest", "Head", "Neck", "Hips", "LAntenna1", "LAntenna2", "RAntenna1", "RAntenna2"], mbase, mb)
 	_pose_moth(0.0, 0, 0.0)
 
 func _pose_moth(t: float, mode: int, atk: float) -> void:
@@ -186,6 +219,8 @@ func _pose_moth(t: float, mode: int, atk: float) -> void:
 	_pose_moth_pose(a, arm * sin(ph), sin(ph * 2.0) * 0.04, atk, mode)
 
 func _pose_moth_pose(leg: float, arm: float, breath: float, atk: float, mode: int) -> void:
+	if mskel == null:
+		return
 	_q(mskel, mbase, mb, "LeftUpperArm", Vector3(0, 0, 1), -1.05)
 	_q(mskel, mbase, mb, "RightUpperArm", Vector3(0, 0, 1), 1.05)
 	_q(mskel, mbase, mb, "LeftLowerArm", Vector3(0, 1, 0), 0.35)
@@ -200,10 +235,10 @@ func _pose_moth_pose(leg: float, arm: float, breath: float, atk: float, mode: in
 	else:
 		_q(mskel, mbase, mb, "LeftUpperArm", Vector3(1, 0, 0), arm)
 		_q(mskel, mbase, mb, "RightUpperArm", Vector3(1, 0, 0), -arm)
-	_q(mskel, mbase, mb, "LeftUpLeg", Vector3(1, 0, 0), leg)
-	_q(mskel, mbase, mb, "RightUpLeg", Vector3(1, 0, 0), -leg)
-	_q(mskel, mbase, mb, "LeftLeg", Vector3(1, 0, 0), -abs(leg) * 0.6)
-	_q(mskel, mbase, mb, "RightLeg", Vector3(1, 0, 0), -abs(leg) * 0.6)
+	_q(mskel, mbase, mb, "LeftUpperLeg", Vector3(1, 0, 0), leg)
+	_q(mskel, mbase, mb, "RightUpperLeg", Vector3(1, 0, 0), -leg)
+	_q(mskel, mbase, mb, "LeftLowerLeg", Vector3(1, 0, 0), -abs(leg) * 0.6)
+	_q(mskel, mbase, mb, "RightLowerLeg", Vector3(1, 0, 0), -abs(leg) * 0.6)
 	_q(mskel, mbase, mb, "LeftFoot", Vector3(1, 0, 0), abs(leg) * 0.3)
 	_q(mskel, mbase, mb, "RightFoot", Vector3(1, 0, 0), abs(leg) * 0.3)
 	_q(mskel, mbase, mb, "Spine", Vector3(0, 1, 0), sin(leg * 3.0) * 0.08)
@@ -211,9 +246,13 @@ func _pose_moth_pose(leg: float, arm: float, breath: float, atk: float, mode: in
 	_q(mskel, mbase, mb, "Head", Vector3(1, 0, 0), sin(mt * 1.3) * 0.07)
 	_q(mskel, mbase, mb, "Neck", Vector3(0, 1, 0), sin(mt * 0.7) * 0.1)
 	_q(mskel, mbase, mb, "Hips", Vector3(0, 0, 1), sin(leg * 4.0) * 0.03)
+	_q(mskel, mbase, mb, "LAntenna1", Vector3(1, 0, 0), sin(mt * 2.2) * 0.16 + sin(mt * 0.9) * 0.08)
+	_q(mskel, mbase, mb, "RAntenna1", Vector3(1, 0, 0), sin(mt * 2.2 + 0.7) * 0.16 + sin(mt * 0.9 + 0.5) * 0.08)
+	_q(mskel, mbase, mb, "LAntenna2", Vector3(1, 0, 0), sin(mt * 2.6 + 0.4) * 0.12)
+	_q(mskel, mbase, mb, "RAntenna2", Vector3(1, 0, 0), sin(mt * 2.6 + 1.0) * 0.12)
 
 func _anim_moth(cur: Node, delta: float) -> void:
-	if mskel == null or mobj == null:
+	if mskel == null or mobj == null or not is_instance_valid(mobj):
 		return
 	mt += delta
 	var mode := 0
@@ -239,11 +278,11 @@ func _wolf(cur: Node, delta: float) -> void:
 	if ch != last_ch:
 		last_ch = ch
 		ox = cur.player.position.x
-		if wolf != null and ch != 1:
+		if wolf != null and is_instance_valid(wolf) and ch != 1:
 			wolf.visible = false
 	if ch != 1:
 		return
-	if wolf == null:
+	if wolf == null or not is_instance_valid(wolf):
 		var p := "res://assets/wolf/werewolf.glb"
 		if not ResourceLoader.exists(p):
 			return
@@ -255,6 +294,7 @@ func _wolf(cur: Node, delta: float) -> void:
 			return
 		cur.add_child(n)
 		wolf = n as Node3D
+		_hide_shadows(wolf)
 		var box := _aabb(wolf, Transform3D.IDENTITY)
 		var md: float = max(box.size.x, max(box.size.y, box.size.z))
 		if md < 0.0001:
@@ -264,7 +304,7 @@ func _wolf(cur: Node, delta: float) -> void:
 		wolf.position = Vector3(ox - 7.0, 0.0, -7.0)
 		wskel = _find_skel(wolf)
 		if wskel != null:
-			_setup_skel(wskel, ["LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "Spine", "Chest", "Head", "Neck", "Hips"], wbase, wb)
+			_setup_skel(wskel, ["LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "Spine", "Chest", "Head", "Neck", "Hips", "Tail1"], wbase, wb)
 	if not wolf.visible:
 		return
 	wolf_t += delta
@@ -310,10 +350,10 @@ func _anim_wolf(mode: int, lunge: float) -> void:
 	var ph: float = wolf_t * spd
 	var a: float = sin(ph) * sw
 	var k: float = sin(clampf(lunge, 0.0, 1.0) * PI)
-	_q(wskel, wbase, wb, "LeftUpLeg", Vector3(1, 0, 0), a - 0.5 * k)
-	_q(wskel, wbase, wb, "RightUpLeg", Vector3(1, 0, 0), -a - 0.5 * k)
-	_q(wskel, wbase, wb, "LeftLeg", Vector3(1, 0, 0), -abs(a) * 0.7 + 0.6 * k)
-	_q(wskel, wbase, wb, "RightLeg", Vector3(1, 0, 0), -abs(a) * 0.7 + 0.6 * k)
+	_q(wskel, wbase, wb, "LeftUpperLeg", Vector3(1, 0, 0), a - 0.5 * k)
+	_q(wskel, wbase, wb, "RightUpperLeg", Vector3(1, 0, 0), -a - 0.5 * k)
+	_q(wskel, wbase, wb, "LeftLowerLeg", Vector3(1, 0, 0), -abs(a) * 0.7 + 0.6 * k)
+	_q(wskel, wbase, wb, "RightLowerLeg", Vector3(1, 0, 0), -abs(a) * 0.7 + 0.6 * k)
 	_q(wskel, wbase, wb, "LeftUpperArm", Vector3(1, 0, 0), -a * 0.8 + 0.8 * k)
 	_q(wskel, wbase, wb, "RightUpperArm", Vector3(1, 0, 0), a * 0.8 + 0.8 * k)
 	_q(wskel, wbase, wb, "Spine", Vector3(1, 0, 0), sin(ph) * 0.08 * mode + 0.25 * k)
@@ -321,6 +361,7 @@ func _anim_wolf(mode: int, lunge: float) -> void:
 	_q(wskel, wbase, wb, "Neck", Vector3(1, 0, 0), -0.1 * k + sin(ph) * 0.05)
 	_q(wskel, wbase, wb, "Head", Vector3(1, 0, 0), 0.15 * k + sin(wolf_t * 1.8) * 0.05)
 	_q(wskel, wbase, wb, "Hips", Vector3(0, 1, 0), sin(ph) * 0.05)
+	_q(wskel, wbase, wb, "Tail1", Vector3(0, 1, 0), sin(ph * 0.5) * 0.25)
 
 func _spawn_props(cur: Node) -> void:
 	var defs := [
@@ -399,10 +440,32 @@ func _spawn(cur: Node) -> void:
 	var md: float = max(box.size.x, max(box.size.y, box.size.z))
 	if md < 0.0001:
 		md = 1.0
-	var s: float = 0.58 / md
+	var s: float = 0.46 / md
 	inst.scale = Vector3(s, s, s)
 	inst.rotation_degrees = Vector3(0, 180, 0)
 	var ctr: Vector3 = box.get_center() * s
-	var target := Vector3(0.02, -0.26, -0.42)
-	inst.position = target - Vector3(-ctr.x, ctr.y, -ctr.z)
+	var target := Vector3(0.0, -0.17, -0.52)
+	inst.position = Vector3(target.x + ctr.x, target.y - ctr.y, target.z + ctr.z)
 	base_pos = inst.position
+	_hide_shadows(inst)
+	var warm := StandardMaterial3D.new()
+	warm.albedo_color = Color(0.86, 0.74, 0.64)
+	warm.roughness = 0.8
+	warm.emission_enabled = true
+	warm.emission = Color(0.34, 0.28, 0.24)
+	warm.emission_energy_multiplier = 0.35
+	var tex_found: Texture2D = null
+	for c in inst.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		if mi == null:
+			continue
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.extra_cull_margin = 4.0
+		if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+			var sm = mi.get_active_material(0)
+			if sm is StandardMaterial3D and tex_found == null:
+				tex_found = (sm as StandardMaterial3D).albedo_texture
+		mi.material_override = warm
+	if tex_found != null:
+		warm.albedo_texture = tex_found
+		warm.albedo_color = Color(0.95, 0.9, 0.86)
