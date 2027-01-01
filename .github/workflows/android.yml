@@ -18,13 +18,19 @@ jobs:
           unzip -o -q assets.zip
           curl -fsSL -o arms.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/arms.zip"
           unzip -o -q arms.zip
+          curl -fsSL -o arms-lite.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/arms-lite.zip"
+          unzip -o -q arms-lite.zip
           curl -fsSL -o models.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/models.zip"
           unzip -o -q models.zip
           curl -fsSL -o audio2.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/audio2.zip"
           unzip -o -q audio2.zip
+          curl -fsSL -o lines.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/lines.zip"
+          unzip -o -q lines.zip
           curl -fsSL -o wolf.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/wolffix.zip"
           unzip -o -q wolf.zip
-          ls -la assets/wolf assets/arms
+          curl -fsSL -o moth.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/moth-lite.zip"
+          unzip -o -q moth.zip
+          ls -la assets/moth assets/arms assets/aud/lines | head -40
       - name: Debug keystore
         run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - name: Import assets
