@@ -12,13 +12,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply pending source patch
         run: |
-          curl -fsSL -o patch17.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch17.zip" && unzip -o -q patch17.zip scripts.patch || true
+          curl -fsSL -o patch18.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch18.zip" && unzip -o -q patch18.zip scripts.patch || true
           if [ -f scripts.patch ]; then
             patch -p1 --forward < scripts.patch || true
             rm -f scripts.patch
             sha256sum scripts/main.gd scripts/arms.gd
-            echo "44ead72e733ae363417fb5b8c0c265bd5c56fa085cbb6ffa29f010b0cbd0ff46  scripts/main.gd" | sha256sum -c -
-            echo "60b85cd73000a839ec35f69720789e4b6ddd9bc1d7a23be315aa2f4f396a424f  scripts/arms.gd" | sha256sum -c -
+            echo "05a0bd3d5dd68d79517a9681bd5c573c075e5dc42c0fe92353447900a5f6a988  scripts/main.gd" | sha256sum -c -
+            echo "714fdff9a1e0c25d01d551f680381010bc9b6fa7628b090b5b1bbef525948bc9  scripts/arms.gd" | sha256sum -c -
             git add -A
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Apply source patch [skip ci]" || true
             git push || true
@@ -45,8 +45,10 @@ jobs:
           unzip -o -q lines.zip
           curl -fsSL -o wolf.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/wolffix.zip"
           unzip -o -q wolf.zip
-          curl -fsSL -o moth.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/moth-lite.zip"
-          unzip -o -q moth.zip
+          curl -fsSL -o mothlite.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/moth-lite.zip"
+          unzip -o -q mothlite.zip
+          curl -fsSL -o mothorig.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/moth.zip"
+          unzip -o -q mothorig.zip
           ls -la assets/moth assets/arms assets/aud/lines assets/torch | head -40
       - name: Debug keystore
         run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
@@ -80,6 +82,6 @@ jobs:
         run: |
           gh release view apk-latest >/dev/null 2>&1 || gh release create apk-latest --title "Moth Keeper (Godot) APK" --latest --notes "APK build"
           for i in 1 2 3 4 5; do gh release upload apk-latest build/moth-keeper.apk --clobber && break; echo "retry apk $i"; sleep 8; done
-          for f in shots/*.png; do if [ -f "$f" ]; then for i in 1 2 3 4 5; do gh release upload apk-latest "$f" --clobber && break; echo "retry $f $i"; sleep 5; done; fi; done
+          for f in shots/*.png; do if [ -f "$f" ]; then for i in 1 2 3 4; do gh release upload apk-latest "$f" --clobber && break; echo "retry $f $i"; sleep 5; done; fi; done
         env:
           GH_TOKEN: ${{ github.token }}
