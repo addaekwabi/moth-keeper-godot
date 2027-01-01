@@ -435,7 +435,8 @@ func _wolf(cur: Node, delta: float) -> void:
 			run = 2 if dist < 14.0 else 1
 		else:
 			wolf.position.y = abs(sin(wolf_t * 3.0)) * 0.03
-		wolf.look_at(Vector3(ppos.x, wp.y + 1.0, ppos.z), Vector3.UP)
+		if Vector2(ppos.x - wp.x, ppos.z - wp.z).length() > 0.05:
+			wolf.look_at(Vector3(ppos.x, wp.y + 1.0, ppos.z), Vector3.UP)
 		if dist < 2.1 and wolf_cd <= 0.0 and not scared and not hiding and wolf_t > 2.5:
 			wolf_cd = 2.8
 			wolf_lunge = 1.0

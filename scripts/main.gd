@@ -1573,6 +1573,11 @@ func _smoke_tick() -> void:
 		return
 	if state != "playing":
 		return
+	if chapter == 1 and not Engine.has_meta("mk_smoke_retry_done"):
+		Engine.set_meta("mk_smoke_retry_done", true)
+		_end_game(false)
+		_retry_chapter()
+		return
 	var o: String = room_obj[chapter]
 	if not obj_done:
 		if o == "phone":
