@@ -10,13 +10,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch branding
+      - name: Fetch branding and assets
         run: |
           curl -fsSL -o branding.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/branding.zip"
           unzip -o -q branding.zip
-          ls -la icon.png splash.png
+          curl -fsSL -o assets.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/gdassets.zip"
+          unzip -o -q assets.zip
+          ls -la assets/aud assets/tex
       - name: Debug keystore
         run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - name: Import assets
+        run: docker run --rm -v "$PWD":/project -w /project barichello/godot-ci:4.3 godot --headless --path . --import
       - name: Export APK
         run: |
           mkdir -p build
