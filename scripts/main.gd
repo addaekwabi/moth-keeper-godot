@@ -77,6 +77,13 @@ var flare_ember: MeshInstance3D
 var card_layer: CanvasLayer
 var card_title: Label
 var card_sub: Label
+var card_a := 0.0:
+	set(v):
+		card_a = v
+		if card_title != null:
+			card_title.modulate.a = v
+		if card_sub != null:
+			card_sub.modulate.a = v
 var q_hold := false
 var play_mode := false
 var bot_i := 0
@@ -233,10 +240,10 @@ func _shot_run() -> void:
 	hud.visible = false
 	card_title.text = "CHAPTER 1"
 	card_sub.text = "THE LIBRARY"
-	card_layer.modulate = Color(1, 1, 1, 1)
+	card_a = 1.0
 	await _shot_wait(2)
 	await _shot_save("chapter_card")
-	card_layer.modulate = Color(1, 1, 1, 0)
+	card_a = 0.0
 	hud.visible = true
 	_auto_resume(0)
 	yaw = 0.0
@@ -1780,9 +1787,9 @@ func _show_card(t1: String, t2: String) -> void:
 	card_title.text = t1
 	card_sub.text = t2
 	var tw := create_tween()
-	tw.tween_property(card_layer, "modulate", Color(1, 1, 1, 1), 0.45)
+	tw.tween_property(self, "card_a", 1.0, 0.45)
 	tw.tween_interval(1.6)
-	tw.tween_property(card_layer, "modulate", Color(1, 1, 1, 0), 0.7)
+	tw.tween_property(self, "card_a", 0.0, 0.7)
 
 func _wing_tex(fore: bool) -> ImageTexture:
 	var n := 128
@@ -2210,7 +2217,7 @@ func _ui() -> void:
 	card_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	card_sub.add_theme_constant_override("outline_size", 6)
 	card_layer.add_child(card_sub)
-	card_layer.modulate = Color(1, 1, 1, 0)
+	card_a = 0.0
 	red = ColorRect.new()
 	red.color = Color(0.6, 0.02, 0.08, 0.0)
 	red.set_anchors_preset(Control.PRESET_FULL_RECT)
