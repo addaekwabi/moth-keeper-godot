@@ -117,6 +117,11 @@ var bot_retry_t := -1.0
 var bot_seen := {}
 var bot_win_t := -1.0
 var bot_phone_break := 0.0
+var bot_probe_on := false
+var bot_probe_tgt := Vector3.ZERO
+var bot_probe_tag := ""
+var bot_restore_pos := Vector3.ZERO
+var bot_restore_t := 0.0
 var bot_gate_t := 0.0
 var lamps: Array = []
 var waypoints: Array = []
@@ -253,8 +258,23 @@ func _ready() -> void:
 			Engine.remove_meta("mk_retry_ch")
 			_auto_resume(rc1)
 		else:
+			_show_menu()
+			var okm: bool = state == "menu"
+			_toggle_pause()
+			_open_settings()
+			_close_settings()
+			_toggle_run()
+			_toggle_crouch()
+			_toggle_torch()
+			_use()
+			var okm2: bool = state == "menu"
 			_start_game()
 			_begin_intro()
+			crouching = false
+			sprint_tog = false
+			torch_on = true
+			torch.visible = true
+			print("BOT_CHK probe_menu_tour enter=" + str(okm) + " after=" + str(okm2) + " state=" + str(state))
 		bot_last_pos = player.position
 	elif Engine.has_meta("mk_retry_ch"):
 		var rc: int = int(Engine.get_meta("mk_retry_ch"))
@@ -3117,9 +3137,69 @@ func _bot_use_now() -> void:
 	_use()
 	use_held = false
 
+func _bot_probes() -> bool:
+	if chapter == 0:
+		if not Engine.has_meta("bot_endprobe_done"):
+			Engine.set_meta("bot_endprobe_done", true)
+			_end_game(false)
+			var st0: String = str(state)
+			_toggle_pause()
+			print("BOT_CHK probe_pause_end state=" + st0 + " after=" + str(state))
+			return true
+		if not bot_seen.has("p_exit") and not obj_done:
+			bot_seen["p_exit"] = true
+			var px: Vector3 = player.position
+			var pv: Vector3 = vel
+			player.position = room_doors[0].position + Vector3(0.0, 0.3, 1.4)
+			_bot_use_now()
+			print("BOT_CHK probe_exit_before_obj door=" + str(door_opened(0)) + " obj_done=" + str(obj_done))
+			player.position = px
+			vel = pv
+		if not bot_seen.has("p_hide") and not hiding and spots.size() > 0:
+			bot_seen["p_hide"] = true
+			var px2: Vector3 = player.position
+			var pv2: Vector3 = vel
+			var sroot: Vector3 = (spots[0][0] as Node3D).position
+			player.position = sroot + Vector3(0.0, 0.3, 0.35)
+			moth.position = sroot + Vector3(1.6, 1.8, 0.0)
+			_use()
+			print("BOT_CHK probe_hide hid=" + str(hiding))
+			_hide_exit()
+			player.position = px2
+			vel = pv2
+			moth.position = Vector3(float(RM[0]["ox"]) - 7.0, 2.2, -7.0)
+		if not bot_seen.has("p_dtrans"):
+			bot_seen["p_dtrans"] = true
+			_start_transition(0)
+			_start_transition(0)
+			print("BOT_CHK probe_double_transition state=" + str(state))
+			return true
+		if not bot_seen.has("p_outmap"):
+			bot_seen["p_outmap"] = true
+			bot_restore_pos = player.position
+			player.position = Vector3(17.0, 0.3, 0.0)
+			vel = Vector3.ZERO
+			bot_restore_t = 0.5
+			return true
+	elif chapter == 1:
+		if not bot_seen.has("p_wolf") and not obj_done and not bot_probe_on:
+			bot_seen["p_wolf"] = true
+			bot_probe_on = true
+			bot_probe_tag = "wolf"
+			bot_probe_tgt = Vector3(float(RM[1]["ox"]) - 7.0, 0.3, -7.0)
+	return false
+
 func _bot_tick(delta: float) -> void:
 	bot_t0 += delta
 	bot_shot_cd -= delta
+	if bot_restore_t > 0.0:
+		bot_restore_t -= delta
+		touch_joy = Vector2.ZERO
+		if bot_restore_t <= 0.0:
+			print("BOT_CHK probe_out_of_map y=" + str(snappedf(player.position.y, 0.01)) + " ch=" + str(chapter))
+			player.position = bot_restore_pos
+			vel = Vector3.ZERO
+		return
 	if bot_shot_cd <= 0.0 and bot_shot_q.size() > 0:
 		var nm0: String = bot_shot_q.pop_front()
 		bot_shot_cd = 0.5
@@ -3231,6 +3311,8 @@ func _bot_tick(delta: float) -> void:
 			_bot_want("bot_death")
 			bot_retry_t = 1.0
 			return
+		if _bot_probes():
+			return
 		if not obj_done:
 			var nd = null
 			if chapter >= 0 and chapter < room_nodes.size():
@@ -3291,6 +3373,16 @@ func _bot_tick(delta: float) -> void:
 							_bot_use_now()
 					else:
 						bot_use_t = 0.0
+	if bot_probe_on and state == "playing":
+		tgt = bot_probe_tgt
+		if Vector2(player.position.x - tgt.x, player.position.z - tgt.z).length() < 1.3:
+			if bot_probe_tag == "wolf":
+				print("BOT_CHK probe_wolf_spawn hp=" + str(hp) + " hits=" + str(bot_hits))
+				bot_probe_tag = "back"
+				bot_probe_tgt = Vector3(float(RM[1]["ox"]) - 8.2, 0.3, float(RM[1]["doorz"]) + 4.0)
+			else:
+				print("BOT_CHK probe_back_room ch=" + str(chapter) + " state=" + str(state))
+				bot_probe_on = false
 	var dx: float = tgt.x - player.position.x
 	var dz: float = tgt.z - player.position.z
 	var dd: float = Vector2(dx, dz).length()
