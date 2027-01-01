@@ -12,11 +12,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply pending source patch
         run: |
-          if ls scripts*.patch >/dev/null 2>&1; then
-            for pf in scripts*.patch; do
-              patch -p1 --forward < "$pf" || true
-              rm -f "$pf"
-            done
+          if [ -f scripts.patch ]; then
+            patch -p1 --forward < scripts.patch || true
+            rm -f scripts.patch
             sha256sum scripts/main.gd scripts/arms.gd
             echo "f8e451d9815a0af5d32b10c11e4d80e79095d99e712d48549308e6c49b170eab  scripts/main.gd" | sha256sum -c -
             echo "fa7af85b238e277ebaacc1f4fda034dd53fe5a74aebc4704fb46776e93e0dcb4  scripts/arms.gd" | sha256sum -c -
@@ -52,7 +50,7 @@ jobs:
       - name: Smoke test main scene
         run: |
           docker run --rm -v "$PWD":/project -w /project barichello/godot-ci:4.3 godot --headless --path . --quit-after 1500 -- --smoke > smoke.log 2>&1 || true
-          grep -E "SCRIPT ERROR|ERROR|SMOKE|MK_|Parse Error|Invalid" smoke.log | head -100 || true
+          grep -E -A1 "SCRIPT ERROR|ERROR|SMOKE|MK_|Parse Error|Invalid" smoke.log | head -160 || true
           if grep -q "SCRIPT ERROR" smoke.log; then echo "main scene script error"; exit 1; fi
           if grep -q "Parse Error" smoke.log; then echo "script parse error"; exit 1; fi
           if ! grep -q "SMOKE_OK" smoke.log; then echo "smoke run did not finish all five chapters"; exit 1; fi
@@ -64,9 +62,8 @@ jobs:
       - name: List output
         run: ls -la build
       - name: Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: apk-latest
-          name: Moth Keeper (Godot) APK
-          files: build/moth-keeper.apk
-          make_latest: true
+        run: |
+          gh release view apk-latest >/dev/null 2>&1 || gh release create apk-latest --title "Moth Keeper (Godot) APK" --latest --notes "APK build"
+          gh release upload apk-latest build/moth-keeper.apk --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
