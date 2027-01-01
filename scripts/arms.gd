@@ -23,6 +23,7 @@ var mskel: Skeleton3D
 var mobj: Node3D
 var moth_static: MeshInstance3D
 var moth_bill_on := false
+var clean_rig := false
 var moth_bill: MeshInstance3D
 var moth_bill_base_y := 0.0
 var moth_mscale := 1.0
@@ -346,6 +347,9 @@ func _upgrade_moth(cur: Node) -> void:
 	if mo == null:
 		return
 	var p := "res://assets/moth/moth_rigged.glb"
+	if ResourceLoader.exists("res://assets/moth/moth_clean.glb"):
+		p = "res://assets/moth/moth_clean.glb"
+	clean_rig = p.ends_with("moth_clean.glb")
 	if not ResourceLoader.exists(p):
 		print("MK_NO_MOTH")
 		return
@@ -404,10 +408,15 @@ func _upgrade_moth(cur: Node) -> void:
 		st.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		st.transform = src_mi.transform
 		mobj.add_child(st)
-		src_mi.visible = false
 		moth_static = st
 		_build_moth_poses(src_mi)
-		if ResourceLoader.exists("res://assets/tex/moth_blender.jpg"):
+		if clean_rig:
+			st.visible = false
+			src_mi.visible = true
+			moth_bill_on = false
+			print("MK_MOTH_CLEAN_RIG on")
+		elif ResourceLoader.exists("res://assets/tex/moth_blender.jpg"):
+			src_mi.visible = false
 			moth_bill_on = true
 			st.visible = false
 			var bxf := Transform3D(Basis.IDENTITY, Vector3(box.get_center().x, box.position.y + (2.15 / s) * 0.5, box.get_center().z))
@@ -445,6 +454,7 @@ void fragment() {
 			moth_bill_base_y = bxf.origin.y
 			print("MK_MOTH_BILL on")
 		elif moth_meshes.has("idle"):
+			src_mi.visible = false
 			st.mesh = moth_meshes["idle"]
 			moth_pose_cur = "idle"
 		print("MK_MOTH_STATIC on poses=" + str(moth_meshes.keys()))
@@ -585,6 +595,30 @@ func _anim_moth(cur: Node, delta: float) -> void:
 	if moth_hit > 0.001:
 		lean -= 0.26 * moth_hit
 		moth_hit = maxf(0.0, moth_hit - delta * 2.6)
+	if clean_rig and mskel != null and is_instance_valid(mskel):
+		var atk_p: float = moth_hit
+		if mode == 2:
+			atk_p = maxf(atk_p, 0.6)
+		var pose_c: Dictionary = _moth_pose(mt, mode, atk_p)
+		for bn_k in pose_c.keys():
+			var bi_k: int = mskel.find_bone(str(bn_k))
+			if bi_k >= 0:
+				mskel.set_bone_pose_rotation(bi_k, pose_c[bn_k])
+		var bi_la: int = mskel.find_bone("LeftUpperArm")
+		var bi_ra: int = mskel.find_bone("RightUpperArm")
+		var bi_ll: int = mskel.find_bone("LeftLowerArm")
+		var bi_rl: int = mskel.find_bone("RightLowerArm")
+		if bi_la >= 0:
+			var ql: Quaternion = moth_arm_l_atk if mode == 2 else moth_arm_l
+			mskel.set_bone_pose_rotation(bi_la, ql * Quaternion(Vector3(0, 0, 1), sin(mt * 1.3) * 0.04))
+		if bi_ra >= 0:
+			var qr: Quaternion = moth_arm_r_atk if mode == 2 else moth_arm_r
+			mskel.set_bone_pose_rotation(bi_ra, qr * Quaternion(Vector3(0, 0, 1), -sin(mt * 1.3) * 0.04))
+		if bi_ll >= 0:
+			mskel.set_bone_pose_rotation(bi_ll, moth_fore_l)
+		if bi_rl >= 0:
+			mskel.set_bone_pose_rotation(bi_rl, moth_fore_r)
+		return
 	var want_pose: String = "reach" if (mode == 2 or moth_hit > 0.05) else "idle"
 	if not moth_bill_on and want_pose != moth_pose_cur and moth_meshes.has(want_pose) and moth_static != null and is_instance_valid(moth_static):
 		moth_static.mesh = moth_meshes[want_pose]
