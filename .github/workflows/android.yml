@@ -16,7 +16,7 @@ jobs:
             patch -p1 --forward < scripts.patch || true
             rm -f scripts.patch
             sha256sum scripts/main.gd scripts/arms.gd
-            echo "5e36be4d5d7e97bf2a7086fda013097e4951d6952ad23de05d97986f15134bb5  scripts/main.gd" | sha256sum -c -
+            echo "8dc3d4426d2592ede0cd52773f30bbe5b37dbd616faf3dcf318432343a9efd16  scripts/main.gd" | sha256sum -c -
             echo "062a70b6692d37d815d567511bf0b4ec4453dcb6ce2cd7a70f618b893f4a1b13  scripts/arms.gd" | sha256sum -c -
             git add -A
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Apply source patch [skip ci]" || true
@@ -36,6 +36,8 @@ jobs:
           unzip -o -q arms-lite.zip
           curl -fsSL -o models.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/models.zip"
           unzip -o -q models.zip
+          curl -fsSL -o torch.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/torch.zip"
+          unzip -o -q torch.zip
           curl -fsSL -o audio2.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/audio2.zip"
           unzip -o -q audio2.zip
           curl -fsSL -o lines.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/lines.zip"
@@ -44,7 +46,7 @@ jobs:
           unzip -o -q wolf.zip
           curl -fsSL -o moth.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/moth-lite.zip"
           unzip -o -q moth.zip
-          ls -la assets/moth assets/arms assets/aud/lines | head -40
+          ls -la assets/moth assets/arms assets/aud/lines assets/torch | head -40
       - name: Debug keystore
         run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - name: Import assets
@@ -56,6 +58,7 @@ jobs:
           if grep -q "SCRIPT ERROR" smoke.log; then echo "main scene script error"; exit 1; fi
           if grep -q "Parse Error" smoke.log; then echo "script parse error"; exit 1; fi
           if grep -q "Failed loading resource: res://assets/aud/wolf_u.mp3" smoke.log; then echo "bite audio still fails to load"; exit 1; fi
+          if grep -q "MK_NO_TORCH_MODEL" smoke.log; then echo "torch model missing"; exit 1; fi
           if ! grep -q "SMOKE_OK" smoke.log; then echo "smoke run did not finish all five chapters"; exit 1; fi
           echo "smoke: all five chapters passed"
       - name: Render screenshots (software GL)
@@ -63,7 +66,7 @@ jobs:
         run: |
           mkdir -p shots && chmod 777 shots
           docker run --rm -v "$PWD":/project -w /project -e LIBGL_ALWAYS_SOFTWARE=1 barichello/godot-ci:4.3 bash -c "apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 >/dev/null 2>&1; timeout 420 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-driver opengl3 --path . --resolution 1280x720 -- --shot" > shots.log 2>&1 || true
-          grep -E "MK_SHOT|SCRIPT ERROR|Failed|error" shots.log | head -40 || true
+          grep -E "MK_SHOT|MK_TORCH|SCRIPT ERROR|Failed|error" shots.log | head -40 || true
           tail -15 shots.log || true
           ls -la shots || true
       - name: Export APK
