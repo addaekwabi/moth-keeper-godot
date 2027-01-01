@@ -1,385 +1,385 @@
---- a/scripts/main.gd	2027-01-01 16:02:54.927526565 +0000
-+++ b/scripts/main.gd	2027-01-01 16:02:54.927526565 +0000
-@@ -74,6 +74,17 @@
- var _start_latched := false
- var _use_latched := false
- var _torch_latched := false
-+var use_held := false
-+var smoke_mode := false
-+var smoke_step := 0
-+var smoke_hide := false
-+var joy_base: ColorRect
-+var joy_knob: ColorRect
-+var sub_layer: CanvasLayer
-+var end_body: Label
-+var end_btn: Button
-+var book_xf: Array = []
-+var book_col: Array = []
- var music: AudioStreamPlayer
- var heart: AudioStreamPlayer
- var sfx: AudioStreamPlayer
-@@ -127,7 +138,14 @@
- 	_audio()
- 	if moth != null:
- 		moth.visible = false
--	_show_menu()
-+	if OS.get_cmdline_user_args().has("--smoke"):
-+		smoke_mode = true
-+	if Engine.has_meta("mk_retry_ch"):
-+		var rc: int = int(Engine.get_meta("mk_retry_ch"))
-+		Engine.remove_meta("mk_retry_ch")
-+		_auto_resume(rc)
-+	else:
-+		_show_menu()
+--- a/scripts/arms.gd	2027-01-01 16:02:54.927526565 +0000
++++ b/scripts/arms.gd	2027-01-01 16:02:54.927526565 +0000
+@@ -13,16 +13,17 @@
+ var wskel: Skeleton3D
+ var wbase := {}
+ var wb := {}
++var wanim: AnimationPlayer
+ var last_ch := -1
+ var ox := 0.0
+ var wolf_cd := 0.0
+ var wolf_t := 0.0
+-var wolf_hit := 0.0
+ var wolf_lunge := 0.0
+ var mskel: Skeleton3D
+ var mobj: Node3D
+ var mbase := {}
+ var mb := {}
++var manim: AnimationPlayer
+ var mt := 0.0
+ var moth_hit := 0.0
+ var moth_prev_cd := 0.0
+@@ -56,6 +57,7 @@
+ 	wskel = null
+ 	wbase = {}
+ 	wb = {}
++	wanim = null
+ 	last_ch = -1
+ 	wolf_cd = 0.0
+ 	wolf_t = 0.0
+@@ -64,6 +66,7 @@
+ 	mobj = null
+ 	mbase = {}
+ 	mb = {}
++	manim = null
+ 	mt = 0.0
+ 	moth_hit = 0.0
+ 	moth_prev_cd = 0.0
+@@ -144,19 +147,143 @@
+ 		_hide_shadows(c)
  
- func mat(col: Color, rough := 0.85, tex := "", uv := Vector3.ONE, nrm := "", metal := 0.0) -> StandardMaterial3D:
- 	var m := StandardMaterial3D.new()
-@@ -191,7 +209,7 @@
- 	ol.omni_attenuation = 1.4
- 	ol.shadow_enabled = true
- 	add_child(ol)
--	var e := [ol, energy, randf() * 6.28, idx]
-+	var e := [ol, energy, randf() * 6.28, idx, false]
- 	lamps.append(e)
- 	room_lamps[idx].append(e)
+ func _setup_skel(sk: Skeleton3D, names: Array, base: Dictionary, bm: Dictionary) -> void:
++	base.clear()
++	bm.clear()
+ 	for i in range(sk.get_bone_count()):
+ 		base[i] = sk.get_bone_pose_rotation(i)
+ 	for bn in names:
+-		var bi: int = sk.find_bone(bn)
++		var bi: int = sk.find_bone(str(bn))
+ 		if bi >= 0:
+ 			bm[bn] = bi
  
-@@ -341,10 +359,33 @@
- 			else:
- 				bpos.x = pos.x - 1.3 + i * 0.21
- 				bpos.z = pos.z + (size.z * 0.5 + 0.02) * (-1.0 if pos.z > 0 else 1.0)
--			var m := StandardMaterial3D.new()
--			m.albedo_color = Color.from_hsv(rng.randf_range(0.03, 0.12), rng.randf_range(0.3, 0.5), rng.randf_range(0.25, 0.45))
--			m.roughness = 0.85
--			prop(bs, bpos, m)
-+			var bc := Color.from_hsv(rng.randf_range(0.03, 0.12), rng.randf_range(0.3, 0.5), rng.randf_range(0.25, 0.45))
-+			book_xf.append(Transform3D(Basis().scaled(bs), bpos))
-+			book_col.append(bc)
-+
-+func _build_books() -> void:
-+	if book_xf.is_empty():
-+		return
-+	var mm := MultiMesh.new()
-+	mm.transform_format = MultiMesh.TRANSFORM_3D
-+	mm.use_colors = true
-+	var bm := BoxMesh.new()
-+	bm.size = Vector3.ONE
-+	mm.mesh = bm
-+	mm.instance_count = book_xf.size()
-+	for i in range(book_xf.size()):
-+		mm.set_instance_transform(i, book_xf[i])
-+		mm.set_instance_color(i, book_col[i])
-+	var mmi := MultiMeshInstance3D.new()
-+	mmi.multimesh = mm
-+	var bmat := StandardMaterial3D.new()
-+	bmat.vertex_color_use_as_albedo = true
-+	bmat.roughness = 0.85
-+	mmi.material_override = bmat
-+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-+	add_child(mmi)
-+	book_xf.clear()
-+	book_col.clear()
- 
- func _build_library(ox: float) -> void:
- 	var wall_m := mat(Color(0.6, 0.56, 0.47), 0.95)
-@@ -361,6 +402,7 @@
- 	for x in [-9.0, 9.0]:
- 		_shelf(Vector3(ox + x, 1.3, 13.0), Vector3(3.2, 2.5, 0.5), wood, rng)
- 		_shelf(Vector3(ox + x, 1.3, -13.0), Vector3(3.2, 2.5, 0.5), wood, rng)
-+	_build_books()
- 	lamp(0, Vector3(ox - 9, 3.1, -8), Color(1.0, 0.76, 0.46), 2.6, 13.0)
- 	lamp(0, Vector3(ox + 9, 3.1, 1), Color(1.0, 0.76, 0.46), 2.4, 13.0)
- 	lamp(0, Vector3(ox - 2, 3.1, 9.5), Color(1.0, 0.72, 0.42), 2.2, 12.0)
-@@ -914,7 +956,10 @@
- 	sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
- 	sub_label.add_theme_font_size_override("font_size", 22)
- 	sub_label.add_theme_color_override("font_color", Color(0.98, 0.93, 0.82))
--	hud.add_child(sub_label)
-+	sub_layer = CanvasLayer.new()
-+	sub_layer.layer = 13
-+	add_child(sub_layer)
-+	sub_layer.add_child(sub_label)
- 	msg_label = Label.new()
- 	msg_label.anchor_left = 0.5
- 	msg_label.anchor_right = 0.5
-@@ -933,11 +978,24 @@
- 	red.set_anchors_preset(Control.PRESET_FULL_RECT)
- 	red.mouse_filter = Control.MOUSE_FILTER_IGNORE
- 	hud.add_child(red)
-+	joy_base = ColorRect.new()
-+	joy_base.color = Color(0.9, 0.86, 0.76, 0.16)
-+	joy_base.size = Vector2(84, 84)
-+	joy_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
-+	joy_base.visible = false
-+	hud.add_child(joy_base)
-+	joy_knob = ColorRect.new()
-+	joy_knob.color = Color(0.95, 0.9, 0.8, 0.45)
-+	joy_knob.size = Vector2(36, 36)
-+	joy_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
-+	joy_knob.visible = false
-+	hud.add_child(joy_knob)
- 	var pause_btn := _mk_touch_btn("II", 1.0, 0.0, 1.0, 0.0, -96.0, 18.0, -20.0, 94.0)
- 	pause_btn.pressed.connect(_toggle_pause)
- 	var use_btn := _mk_touch_btn("USE", 1.0, 1.0, 1.0, 1.0, -168.0, -168.0, -28.0, -28.0)
- 	use_btn.add_theme_font_size_override("font_size", 26)
--	use_btn.pressed.connect(_use)
-+	use_btn.button_down.connect(_use_down)
-+	use_btn.button_up.connect(_use_up)
- 	use_btn.mouse_filter = Control.MOUSE_FILTER_STOP
- 	var light_btn := _mk_touch_btn("LIGHT", 1.0, 1.0, 1.0, 1.0, -292.0, -138.0, -180.0, -56.0)
- 	light_btn.pressed.connect(_toggle_torch)
-@@ -998,12 +1056,22 @@
- 	end_title.add_theme_font_size_override("font_size", 60)
- 	end_title.add_theme_color_override("font_color", Color(0.95, 0.85, 0.77))
- 	ebox.add_child(end_title)
-+	end_body = Label.new()
-+	end_body.text = ""
-+	end_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-+	end_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-+	end_body.custom_minimum_size = Vector2(760, 0)
-+	end_body.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-+	end_body.add_theme_font_size_override("font_size", 20)
-+	end_body.add_theme_color_override("font_color", Color(0.86, 0.81, 0.73))
-+	ebox.add_child(end_body)
- 	var retry := Button.new()
- 	retry.text = "TRY AGAIN"
- 	retry.custom_minimum_size = Vector2(340, 68)
- 	retry.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
- 	retry.add_theme_font_size_override("font_size", 24)
--	retry.pressed.connect(func() -> void: get_tree().reload_current_scene())
-+	retry.pressed.connect(_end_button)
-+	end_btn = retry
- 	ebox.add_child(retry)
- 	# opening card (from the web build)
- 	intro_layer = CanvasLayer.new()
-@@ -1103,6 +1171,46 @@
- 	if not OS.has_feature("mobile"):
- 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
- 
-+func _auto_resume(rc: int) -> void:
-+	menu_layer.visible = false
-+	intro_layer.visible = false
-+	if exterior != null:
-+		exterior.visible = false
-+	if moon != null:
-+		moon.visible = false
-+	if world_env != null:
-+		world_env.fog_density = 0.04
-+		world_env.background_color = Color(0.01, 0.01, 0.02)
-+	if music.stream != null and not music.playing:
-+		music.play()
-+	if not OS.has_feature("mobile"):
-+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-+	_enter_chapter(clampi(rc, 0, 4))
-+
-+func _retry_chapter() -> void:
-+	Engine.set_meta("mk_retry_ch", chapter)
-+	get_tree().reload_current_scene()
-+
-+func _end_button() -> void:
-+	if state == "dead":
-+		_retry_chapter()
-+	else:
-+		Engine.remove_meta("mk_retry_ch")
-+		get_tree().reload_current_scene()
-+
-+func _use_down() -> void:
-+	use_held = true
-+	_use()
-+
-+func _use_up() -> void:
-+	use_held = false
-+
-+func _boost_power() -> void:
-+	for e in lamps:
-+		if e.size() > 4 and not bool(e[4]):
-+			e[4] = true
-+			e[1] = float(e[1]) * 1.9
-+
- func _start_game() -> void:
- 	menu_layer.visible = false
- 	state = "card"
-@@ -1163,6 +1271,14 @@
- 	phone_hold = 0.0
- 	phone_line = false
- 	hiding = false
-+	use_held = false
-+	power = i > 1
-+	has_lantern = i > 2
-+	has_key = i > 0
-+	if power:
-+		_boost_power()
-+	if heart.stream != null and not heart.playing:
-+		heart.play()
- 	moth.position = Vector3(ox - float(r["w"]) * 0.25, 2.2, -d * 0.25)
- 	mstate = "patrol"
- 	wpi = 0
-@@ -1170,8 +1286,6 @@
- 	spots = room_spots[i]
- 	var o: String = room_obj[i]
- 	if i == 0:
--		if heart.stream != null and not heart.playing:
--			heart.play()
- 		obj_label.text = "Find her key"
- 		_say("Chapter 1 — The Library. Find her key.")
- 	elif o == "fuse":
-@@ -1216,6 +1330,12 @@
+-func _q(sk: Skeleton3D, base: Dictionary, bm: Dictionary, bone: String, axis: Vector3, ang: float) -> void:
++func _qo(pose: Dictionary, base: Dictionary, bm: Dictionary, bone: String, axis: Vector3, ang: float) -> void:
+ 	if not bm.has(bone):
  		return
- 	state = "won" if won else "dead"
- 	end_title.text = "YOU ESCAPED" if won else "CAUGHT"
-+	if won:
-+		end_body.text = "She stops where the gate lamps begin, and calls a name that is not yours.\n\nIn the car, Kofi sleeps with the cabin light on. A moth taps at his window the whole way home."
-+	else:
-+		end_body.text = "\u201cEli,\u201d she whispers, and begins to wrap you."
-+	if end_btn != null:
-+		end_btn.text = "PLAY AGAIN" if won else "TRY AGAIN"
- 	end_layer.get_meta("dim").visible = true
- 	music.stop()
- 	heart.stop()
-@@ -1286,8 +1406,7 @@
- 				var fm = room_nodes[1].get("mat")
- 				if fm != null:
- 					(fm as StandardMaterial3D).emission_energy_multiplier = 3.0
--				for e in lamps:
--					e[1] = float(e[1]) * 1.9
-+				_boost_power()
- 				obj_label.text = "Get out"
- 				_say("Power restored. She cannot stand the light now.")
- 				_speak("k1")
-@@ -1304,7 +1423,9 @@
- 				_speak("v1")
- 				return
- 		elif o == "phone":
--			pass
-+			var pn0 = room_nodes[3].get("node")
-+			if pn0 != null and _near(pn0.position, 2.6):
-+				return
- 		else:
- 			var nd4 = room_nodes[4].get("node")
- 			if nd4 != null and _near(nd4.position, 2.4):
-@@ -1374,6 +1495,11 @@
- 				joy_id = event.index
- 				joy_origin = tpos
- 				touch_joy = Vector2.ZERO
-+				if joy_base != null:
-+					joy_base.position = tpos - Vector2(42, 42)
-+					joy_base.visible = true
-+					joy_knob.position = tpos - Vector2(18, 18)
-+					joy_knob.visible = true
- 			elif look_id < 0:
- 				look_id = event.index
- 				look_last = tpos
-@@ -1381,6 +1507,9 @@
- 			if event.index == joy_id:
- 				joy_id = -1
- 				touch_joy = Vector2.ZERO
-+				if joy_base != null:
-+					joy_base.visible = false
-+					joy_knob.visible = false
- 			elif event.index == look_id:
- 				look_id = -1
- 	elif event is InputEventScreenDrag:
-@@ -1390,6 +1519,8 @@
- 		if event.index == joy_id:
- 			var dv: Vector2 = (dpos - joy_origin) / 78.0
- 			touch_joy = dv.limit_length(1.0)
-+			if joy_knob != null:
-+				joy_knob.position = joy_origin + touch_joy * 42.0 - Vector2(18, 18)
- 		elif event.index == look_id:
- 			var dd: Vector2 = dpos - look_last
- 			look_last = dpos
-@@ -1403,7 +1534,68 @@
- 	var hit := space.intersect_ray(q)
- 	return hit.is_empty()
- 
-+func _smoke_tick() -> void:
-+	use_held = false
-+	if state == "menu":
-+		_start_game()
-+		return
-+	if state == "card":
-+		_begin_intro()
-+		return
-+	if state == "intro":
-+		if smoke_step == 0:
-+			player.position = Vector3(EX_DOOR.x, 0.3, EX_DOOR.z + 1.0)
-+			_use()
-+			smoke_step = 1
-+		return
-+	if state == "won":
-+		print("SMOKE_OK chapters=5")
-+		get_tree().quit()
-+		return
-+	if state == "dead":
-+		print("SMOKE_FAIL died chapter=" + str(chapter))
-+		get_tree().quit()
-+		return
-+	if state != "playing":
-+		return
-+	var o: String = room_obj[chapter]
-+	if not obj_done:
-+		if o == "phone":
-+			var pn = room_nodes[3].get("node")
-+			if pn != null:
-+				player.position = Vector3(pn.position.x, 0.3, pn.position.z + 0.9)
-+				use_held = true
-+				phone_hold += 0.4
-+			return
-+		if chapter == 0 and not smoke_hide and spots.size() > 0:
-+			var rt: Node3D = spots[0][0]
-+			player.position = rt.position
-+			_use()
-+			smoke_hide = true
-+			return
-+		var nd = null
-+		if chapter == 0:
-+			nd = room_nodes[0].get("node")
-+		elif chapter == 1:
-+			nd = room_nodes[1].get("node")
-+		elif chapter == 2:
-+			nd = room_nodes[2].get("node")
-+		elif chapter == 4:
-+			nd = room_nodes[4].get("node")
-+		if nd != null:
-+			player.position = Vector3(nd.position.x, 0.3, nd.position.z + 0.9)
-+			_use()
-+		return
-+	if chapter < 4:
-+		var dn: Node3D = room_doors[chapter]
-+		player.position = Vector3(dn.position.x, 0.3, dn.position.z + 1.1)
-+		if not door_opened(chapter):
-+			_use()
-+		return
+ 	var bi: int = int(bm[bone])
+ 	var b0: Quaternion = base[bi]
+-	sk.set_bone_pose_rotation(bi, b0 * Quaternion(axis, ang))
++	pose[bone] = b0 * Quaternion(axis, ang)
 +
- func _process(delta: float) -> void:
-+	if smoke_mode:
-+		_smoke_tick()
- 	if Input.is_joy_button_pressed(0, JOY_BUTTON_START):
- 		if not _start_latched:
- 			_start_latched = true
-@@ -1430,7 +1622,7 @@
- 				msg_label.text = ""
- 		else:
- 			var dd: float = Vector2(player.position.x - EX_DOOR.x, player.position.z - EX_DOOR.z).length()
--			msg_label.text = "E - open the door" if dd < 3.8 else "Walk to the house"
-+			msg_label.text = "E / USE - open the door" if dd < 3.8 else "Walk to the house"
- 		if heart.stream != null and heart.playing:
- 			heart.volume_db = -40.0
++# ---- moth clips (bone names verified against moth_rigged.glb: 65 joints) ----
++func _moth_pose(t: float, mode: int, atk: float) -> Dictionary:
++	var pose := {}
++	var spd: float = 1.6
++	var sw: float = 0.06
++	var arm: float = 0.1
++	if mode == 1:
++		spd = 5.5
++		sw = 0.2
++		arm = 0.22
++	elif mode == 2:
++		spd = 9.0
++		sw = 0.42
++		arm = 0.5
++	var ph: float = t * spd
++	var leg: float = sin(ph) * sw
++	var armv: float = arm * sin(ph)
++	var breath: float = sin(ph * 2.0) * 0.04
++	_qo(pose, mbase, mb, "LeftUpperArm", Vector3(0, 0, 1), -1.05)
++	_qo(pose, mbase, mb, "RightUpperArm", Vector3(0, 0, 1), 1.05)
++	_qo(pose, mbase, mb, "LeftLowerArm", Vector3(0, 1, 0), 0.35)
++	_qo(pose, mbase, mb, "RightLowerArm", Vector3(0, 1, 0), -0.35)
++	if atk > 0.001:
++		var k: float = clampf(atk, 0.0, 1.0)
++		_qo(pose, mbase, mb, "LeftUpperArm", Vector3(1, 0, 0), -1.2 * k)
++		_qo(pose, mbase, mb, "RightUpperArm", Vector3(1, 0, 0), -1.2 * k)
++		_qo(pose, mbase, mb, "LeftLowerArm", Vector3(0, 1, 0), 0.9 * k)
++		_qo(pose, mbase, mb, "RightLowerArm", Vector3(0, 1, 0), -0.9 * k)
++		_qo(pose, mbase, mb, "Spine", Vector3(1, 0, 0), 0.4 * k)
++	else:
++		_qo(pose, mbase, mb, "LeftUpperArm", Vector3(1, 0, 0), armv)
++		_qo(pose, mbase, mb, "RightUpperArm", Vector3(1, 0, 0), -armv)
++		_qo(pose, mbase, mb, "LeftUpperLeg", Vector3(1, 0, 0), leg)
++		_qo(pose, mbase, mb, "RightUpperLeg", Vector3(1, 0, 0), -leg)
++		_qo(pose, mbase, mb, "LeftLowerLeg", Vector3(1, 0, 0), -abs(leg) * 0.6)
++		_qo(pose, mbase, mb, "RightLowerLeg", Vector3(1, 0, 0), -abs(leg) * 0.6)
++		_qo(pose, mbase, mb, "LeftFoot", Vector3(1, 0, 0), abs(leg) * 0.3)
++		_qo(pose, mbase, mb, "RightFoot", Vector3(1, 0, 0), abs(leg) * 0.3)
++		_qo(pose, mbase, mb, "Spine", Vector3(0, 1, 0), sin(leg * 3.0) * 0.08)
++		_qo(pose, mbase, mb, "Chest", Vector3(1, 0, 0), 0.12 * mode + breath)
++	_qo(pose, mbase, mb, "Head", Vector3(1, 0, 0), sin(t * 1.3) * 0.07)
++	_qo(pose, mbase, mb, "Neck", Vector3(0, 1, 0), sin(t * 0.7) * 0.1)
++	_qo(pose, mbase, mb, "Hips", Vector3(0, 0, 1), sin(leg * 4.0) * 0.03)
++	_qo(pose, mbase, mb, "LAntenna1", Vector3(1, 0, 0), sin(t * 2.2) * 0.16 + sin(t * 0.9) * 0.08)
++	_qo(pose, mbase, mb, "RAntenna1", Vector3(1, 0, 0), sin(t * 2.2 + 0.7) * 0.16 + sin(t * 0.9 + 0.5) * 0.08)
++	_qo(pose, mbase, mb, "LAntenna2", Vector3(1, 0, 0), sin(t * 2.6 + 0.4) * 0.12)
++	_qo(pose, mbase, mb, "RAntenna2", Vector3(1, 0, 0), sin(t * 2.6 + 1.0) * 0.12)
++	return pose
++
++func _moth_attack_pose(t: float) -> Dictionary:
++	var k: float = sin(clampf(t / 0.9, 0.0, 1.0) * PI)
++	return _moth_pose(t, 2, k)
++
++# ---- wolf clips (bone names verified against werewolf.glb: 57 joints, no tail bone) ----
++func _wolf_pose(t: float, mode: int, lunge: float) -> Dictionary:
++	var pose := {}
++	var spd := 2.5
++	var sw := 0.08
++	if mode == 1:
++		spd = 5.5
++		sw = 0.25
++	elif mode == 2:
++		spd = 10.0
++		sw = 0.55
++	var ph: float = t * spd
++	var a: float = sin(ph) * sw
++	var k: float = lunge
++	_qo(pose, wbase, wb, "LeftUpperLeg", Vector3(1, 0, 0), a - 0.5 * k)
++	_qo(pose, wbase, wb, "RightUpperLeg", Vector3(1, 0, 0), -a - 0.5 * k)
++	_qo(pose, wbase, wb, "LeftLowerLeg", Vector3(1, 0, 0), -abs(a) * 0.7 + 0.6 * k)
++	_qo(pose, wbase, wb, "RightLowerLeg", Vector3(1, 0, 0), -abs(a) * 0.7 + 0.6 * k)
++	_qo(pose, wbase, wb, "LeftUpperArm", Vector3(1, 0, 0), -a * 0.8 + 0.8 * k)
++	_qo(pose, wbase, wb, "RightUpperArm", Vector3(1, 0, 0), a * 0.8 + 0.8 * k)
++	_qo(pose, wbase, wb, "LeftLowerArm", Vector3(1, 0, 0), 0.35 * k)
++	_qo(pose, wbase, wb, "RightLowerArm", Vector3(1, 0, 0), 0.35 * k)
++	_qo(pose, wbase, wb, "Spine", Vector3(1, 0, 0), sin(ph) * 0.08 * mode + 0.25 * k)
++	_qo(pose, wbase, wb, "Chest", Vector3(1, 0, 0), -sin(ph + 1.0) * 0.06 * mode + 0.2 * k)
++	_qo(pose, wbase, wb, "Neck", Vector3(1, 0, 0), -0.1 * k + sin(ph) * 0.05)
++	_qo(pose, wbase, wb, "Head", Vector3(1, 0, 0), 0.15 * k + sin(t * 1.8) * 0.05)
++	_qo(pose, wbase, wb, "Hips", Vector3(0, 1, 0), sin(ph) * 0.05)
++	return pose
++
++func _wolf_bite_pose(t: float) -> Dictionary:
++	var k: float = sin(clampf(t / 0.7, 0.0, 1.0) * PI)
++	return _wolf_pose(t, 2, k)
++
++func _make_clip(sk: Skeleton3D, root: Node3D, base: Dictionary, bm: Dictionary, pose_fn: Callable, length: float, keys: int, loop: bool) -> Animation:
++	var anim := Animation.new()
++	anim.length = length
++	anim.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
++	var tracks := {}
++	var rel := String(root.get_path_to(sk))
++	for ki in range(keys + 1):
++		var t: float = length * float(ki) / float(max(1, keys))
++		var pose: Dictionary = pose_fn.call(t)
++		for bone in pose.keys():
++			if not tracks.has(bone):
++				var tr := anim.add_track(Animation.TYPE_ROTATION_3D)
++				anim.track_set_path(tr, NodePath(rel + ":" + str(bone)))
++				anim.track_set_interpolation_type(tr, Animation.INTERPOLATION_LINEAR)
++				tracks[bone] = tr
++			anim.rotation_track_insert_key(int(tracks[bone]), t, pose[bone])
++	return anim
++
++func _build_anim_player(root: Node3D, sk: Skeleton3D, base: Dictionary, bm: Dictionary, kind: String) -> AnimationPlayer:
++	if sk == null or bm.is_empty():
++		return null
++	var ap := AnimationPlayer.new()
++	root.add_child(ap)
++	var lib := AnimationLibrary.new()
++	if kind == "moth":
++		lib.add_animation("idle", _make_clip(sk, root, base, bm, Callable(self, "_moth_pose").bind(0, 0.0), 2.4, 8, true))
++		lib.add_animation("walk", _make_clip(sk, root, base, bm, Callable(self, "_moth_pose").bind(1, 0.0), 1.15, 8, true))
++		lib.add_animation("run", _make_clip(sk, root, base, bm, Callable(self, "_moth_pose").bind(2, 0.0), 0.7, 8, true))
++		lib.add_animation("attack", _make_clip(sk, root, base, bm, Callable(self, "_moth_attack_pose"), 0.9, 8, false))
++	else:
++		lib.add_animation("prowl", _make_clip(sk, root, base, bm, Callable(self, "_wolf_pose").bind(0, 0.0), 1.6, 8, true))
++		lib.add_animation("gallop", _make_clip(sk, root, base, bm, Callable(self, "_wolf_pose").bind(2, 0.0), 0.55, 8, true))
++		lib.add_animation("bite", _make_clip(sk, root, base, bm, Callable(self, "_wolf_bite_pose"), 0.7, 8, false))
++	ap.add_animation_library("", lib)
++	return ap
+ 
+ func _upgrade_moth(cur: Node) -> void:
+ 	if not ("moth" in cur):
+@@ -166,6 +293,7 @@
  		return
-@@ -1510,7 +1702,7 @@
- 	if o == "phone" and not obj_done and not hiding:
- 		var pn = room_nodes[3].get("node")
- 		if pn != null and _near(pn.position, 2.6):
--			var held: bool = Input.is_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_A)
-+			var held: bool = use_held or Input.is_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_A)
- 			if held and not moving:
- 				if not phone_line:
- 					phone_line = true
-@@ -1535,7 +1727,7 @@
- 		elif not obj_done and o == "lantern" and room_nodes[2].has("node") and _near(room_nodes[2].get("node").position, 2.2):
- 			p = "E - take the lantern"
- 		elif not obj_done and o == "phone" and room_nodes[3].has("node") and _near(room_nodes[3].get("node").position, 2.6):
--			p = "Hold E - call for help"
-+			p = "Hold E / USE - call for help"
- 		elif not obj_done and o == "window" and room_nodes[4].has("node") and _near(room_nodes[4].get("node").position, 2.4):
- 			p = "E - climb out"
- 		elif obj_done and chapter < 4 and _near(room_doors[chapter].position, 2.4):
+ 	var p := "res://assets/moth/moth_rigged.glb"
+ 	if not ResourceLoader.exists(p):
++		print("MK_NO_MOTH")
+ 		return
+ 	var ps = load(p)
+ 	if ps == null:
+@@ -196,65 +324,28 @@
+ 	glow.position = Vector3(0, 1.1, 0)
+ 	(mo as Node3D).add_child(glow)
+ 	if mskel == null:
++		print("MK_NO_MOTH_SKEL")
+ 		return
+ 	_setup_skel(mskel, ["LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot", "Spine", "Chest", "Head", "Neck", "Hips", "LAntenna1", "LAntenna2", "RAntenna1", "RAntenna2"], mbase, mb)
+-	_pose_moth(0.0, 0, 0.0)
+-
+-func _pose_moth(t: float, mode: int, atk: float) -> void:
+-	if mskel == null:
+-		return
+-	var spd: float = 1.6
+-	var sw: float = 0.06
+-	var arm: float = 0.1
+-	if mode == 1:
+-		spd = 5.5
+-		sw = 0.2
+-		arm = 0.22
+-	elif mode == 2:
+-		spd = 9.0
+-		sw = 0.42
+-		arm = 0.5
+-	var ph: float = t * spd
+-	var a: float = sin(ph) * sw
+-	_pose_moth_pose(a, arm * sin(ph), sin(ph * 2.0) * 0.04, atk, mode)
+-
+-func _pose_moth_pose(leg: float, arm: float, breath: float, atk: float, mode: int) -> void:
+-	if mskel == null:
+-		return
+-	_q(mskel, mbase, mb, "LeftUpperArm", Vector3(0, 0, 1), -1.05)
+-	_q(mskel, mbase, mb, "RightUpperArm", Vector3(0, 0, 1), 1.05)
+-	_q(mskel, mbase, mb, "LeftLowerArm", Vector3(0, 1, 0), 0.35)
+-	_q(mskel, mbase, mb, "RightLowerArm", Vector3(0, 1, 0), -0.35)
+-	if atk > 0.0:
+-		var k: float = sin(clampf(atk, 0.0, 1.0) * PI)
+-		_q(mskel, mbase, mb, "LeftUpperArm", Vector3(1, 0, 0), -1.2 * k)
+-		_q(mskel, mbase, mb, "RightUpperArm", Vector3(1, 0, 0), -1.2 * k)
+-		_q(mskel, mbase, mb, "LeftLowerArm", Vector3(0, 1, 0), 0.9 * k)
+-		_q(mskel, mbase, mb, "RightLowerArm", Vector3(0, 1, 0), -0.9 * k)
+-		_q(mskel, mbase, mb, "Spine", Vector3(1, 0, 0), 0.4 * k)
+-	else:
+-		_q(mskel, mbase, mb, "LeftUpperArm", Vector3(1, 0, 0), arm)
+-		_q(mskel, mbase, mb, "RightUpperArm", Vector3(1, 0, 0), -arm)
+-	_q(mskel, mbase, mb, "LeftUpperLeg", Vector3(1, 0, 0), leg)
+-	_q(mskel, mbase, mb, "RightUpperLeg", Vector3(1, 0, 0), -leg)
+-	_q(mskel, mbase, mb, "LeftLowerLeg", Vector3(1, 0, 0), -abs(leg) * 0.6)
+-	_q(mskel, mbase, mb, "RightLowerLeg", Vector3(1, 0, 0), -abs(leg) * 0.6)
+-	_q(mskel, mbase, mb, "LeftFoot", Vector3(1, 0, 0), abs(leg) * 0.3)
+-	_q(mskel, mbase, mb, "RightFoot", Vector3(1, 0, 0), abs(leg) * 0.3)
+-	_q(mskel, mbase, mb, "Spine", Vector3(0, 1, 0), sin(leg * 3.0) * 0.08)
+-	_q(mskel, mbase, mb, "Chest", Vector3(1, 0, 0), 0.12 * mode + breath)
+-	_q(mskel, mbase, mb, "Head", Vector3(1, 0, 0), sin(mt * 1.3) * 0.07)
+-	_q(mskel, mbase, mb, "Neck", Vector3(0, 1, 0), sin(mt * 0.7) * 0.1)
+-	_q(mskel, mbase, mb, "Hips", Vector3(0, 0, 1), sin(leg * 4.0) * 0.03)
+-	_q(mskel, mbase, mb, "LAntenna1", Vector3(1, 0, 0), sin(mt * 2.2) * 0.16 + sin(mt * 0.9) * 0.08)
+-	_q(mskel, mbase, mb, "RAntenna1", Vector3(1, 0, 0), sin(mt * 2.2 + 0.7) * 0.16 + sin(mt * 0.9 + 0.5) * 0.08)
+-	_q(mskel, mbase, mb, "LAntenna2", Vector3(1, 0, 0), sin(mt * 2.6 + 0.4) * 0.12)
+-	_q(mskel, mbase, mb, "RAntenna2", Vector3(1, 0, 0), sin(mt * 2.6 + 1.0) * 0.12)
++	manim = _build_anim_player(mobj, mskel, mbase, mb, "moth")
++	if manim != null:
++		manim.play("idle")
++		print("MK_MOTH_ANIMS " + str(manim.get_animation_list()) + " bones=" + str(mb.size()))
+ 
+ func _anim_moth(cur: Node, delta: float) -> void:
+-	if mskel == null or mobj == null or not is_instance_valid(mobj):
++	if manim == null or mobj == null or not is_instance_valid(mobj):
+ 		return
+ 	mt += delta
++	if "hit_cd" in cur:
++		var hc: float = float(cur.hit_cd)
++		if hc > moth_prev_cd + 0.5:
++			moth_hit = 1.0
++			if manim.current_animation != "attack":
++				manim.play("attack", 0.08)
++				manim.queue("idle")
++		moth_prev_cd = hc
++	if manim.current_animation == "attack":
++		return
+ 	var mode := 0
+ 	if "mstate" in cur:
+ 		var ms := str(cur.mstate)
+@@ -262,14 +353,23 @@
+ 			mode = 2
+ 		elif ms == "flee" or ms == "search":
+ 			mode = 1
+-	if "hit_cd" in cur:
+-		var hc: float = float(cur.hit_cd)
+-		if hc > moth_prev_cd + 0.5:
+-			moth_hit = 1.0
+-		moth_prev_cd = hc
+-	if moth_hit > 0.0:
+-		moth_hit = max(0.0, moth_hit - delta * 2.4)
+-	_pose_moth(mt, mode, moth_hit)
++	var want := "idle"
++	if mode == 2:
++		want = "run"
++	elif mode == 1:
++		want = "walk"
++	if manim.assigned_animation != want or not manim.is_playing():
++		manim.play(want, 0.22)
++
++func _los_world(cur: Node, from: Vector3, to: Vector3) -> bool:
++	var space = cur.get_world_3d().direct_space_state
++	if space == null:
++		return true
++	var q := PhysicsRayQueryParameters3D.create(from, to)
++	if "player" in cur and cur.player != null:
++		q.exclude = [cur.player.get_rid()]
++	var hit = space.intersect_ray(q)
++	return hit.is_empty()
+ 
+ func _wolf(cur: Node, delta: float) -> void:
+ 	if not ("chapter" in cur):
+@@ -304,7 +404,11 @@
+ 		wolf.position = Vector3(ox - 7.0, 0.0, -7.0)
+ 		wskel = _find_skel(wolf)
+ 		if wskel != null:
+-			_setup_skel(wskel, ["LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "Spine", "Chest", "Head", "Neck", "Hips", "Tail1"], wbase, wb)
++			_setup_skel(wskel, ["LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot", "Spine", "Chest", "Head", "Neck", "Hips", "Tail1"], wbase, wb)
++			wanim = _build_anim_player(wolf, wskel, wbase, wb, "wolf")
++			if wanim != null:
++				wanim.play("prowl")
++				print("MK_WOLF_ANIMS " + str(wanim.get_animation_list()) + " bones=" + str(wb.size()))
+ 	if not wolf.visible:
+ 		return
+ 	wolf_t += delta
+@@ -323,45 +427,30 @@
+ 		wolf.position -= to.normalized() * 3.0 * delta
+ 		run = 1
+ 	elif dist > 1.7:
+-		var spd: float = 3.4 if dist < 14.0 else 2.2
+-		wolf.position += to.normalized() * spd * delta
+-		wolf.position.y = abs(sin(wolf_t * 6.5)) * 0.1
++		var can_see: bool = dist < 9.0 or _los_world(cur, wp + Vector3(0, 1.0, 0), ppos + Vector3(0, 1.0, 0))
++		if can_see:
++			var spd: float = 3.4 if dist < 14.0 else 2.2
++			wolf.position += to.normalized() * spd * delta
++			wolf.position.y = abs(sin(wolf_t * 6.5)) * 0.1
++			run = 2 if dist < 14.0 else 1
++		else:
++			wolf.position.y = abs(sin(wolf_t * 3.0)) * 0.03
+ 		wolf.look_at(Vector3(ppos.x, wp.y + 1.0, ppos.z), Vector3.UP)
+-		run = 2 if dist < 14.0 else 1
+-		if dist < 2.1 and wolf_cd <= 0.0 and not scared and not hiding:
+-			wolf_cd = 2.6
++		if dist < 2.1 and wolf_cd <= 0.0 and not scared and not hiding and wolf_t > 2.5:
++			wolf_cd = 2.8
+ 			wolf_lunge = 1.0
+-			cur.call("_damage", 35.0, wp)
++			cur.call("_damage", 30.0, wp)
++			if wanim != null:
++				wanim.play("bite", 0.08)
++				wanim.queue("prowl")
+ 	if wolf_lunge > 0.0:
+ 		wolf_lunge = max(0.0, wolf_lunge - delta * 2.2)
+-	_anim_wolf(run, wolf_lunge)
+-
+-func _anim_wolf(mode: int, lunge: float) -> void:
+-	if wskel == null:
+-		return
+-	var spd := 2.5
+-	var sw := 0.08
+-	if mode == 1:
+-		spd = 5.5
+-		sw = 0.25
+-	elif mode == 2:
+-		spd = 10.0
+-		sw = 0.55
+-	var ph: float = wolf_t * spd
+-	var a: float = sin(ph) * sw
+-	var k: float = sin(clampf(lunge, 0.0, 1.0) * PI)
+-	_q(wskel, wbase, wb, "LeftUpperLeg", Vector3(1, 0, 0), a - 0.5 * k)
+-	_q(wskel, wbase, wb, "RightUpperLeg", Vector3(1, 0, 0), -a - 0.5 * k)
+-	_q(wskel, wbase, wb, "LeftLowerLeg", Vector3(1, 0, 0), -abs(a) * 0.7 + 0.6 * k)
+-	_q(wskel, wbase, wb, "RightLowerLeg", Vector3(1, 0, 0), -abs(a) * 0.7 + 0.6 * k)
+-	_q(wskel, wbase, wb, "LeftUpperArm", Vector3(1, 0, 0), -a * 0.8 + 0.8 * k)
+-	_q(wskel, wbase, wb, "RightUpperArm", Vector3(1, 0, 0), a * 0.8 + 0.8 * k)
+-	_q(wskel, wbase, wb, "Spine", Vector3(1, 0, 0), sin(ph) * 0.08 * mode + 0.25 * k)
+-	_q(wskel, wbase, wb, "Chest", Vector3(1, 0, 0), -sin(ph + 1.0) * 0.06 * mode + 0.2 * k)
+-	_q(wskel, wbase, wb, "Neck", Vector3(1, 0, 0), -0.1 * k + sin(ph) * 0.05)
+-	_q(wskel, wbase, wb, "Head", Vector3(1, 0, 0), 0.15 * k + sin(wolf_t * 1.8) * 0.05)
+-	_q(wskel, wbase, wb, "Hips", Vector3(0, 1, 0), sin(ph) * 0.05)
+-	_q(wskel, wbase, wb, "Tail1", Vector3(0, 1, 0), sin(ph * 0.5) * 0.25)
++	if wanim != null and wanim.current_animation != "bite":
++		var want := "prowl"
++		if run == 2:
++			want = "gallop"
++		if wanim.assigned_animation != want or not wanim.is_playing():
++			wanim.play(want, 0.25)
+ 
+ func _spawn_props(cur: Node) -> void:
+ 	var defs := [
