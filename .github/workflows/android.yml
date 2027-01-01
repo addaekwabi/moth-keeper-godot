@@ -37,9 +37,12 @@ jobs:
         run: docker run --rm -v "$PWD":/project -w /project barichello/godot-ci:4.3 godot --headless --path . --import
       - name: Smoke test main scene
         run: |
-          docker run --rm -v "$PWD":/project -w /project barichello/godot-ci:4.3 godot --headless --path . --quit-after 5 > smoke.log 2>&1 || true
-          cat smoke.log
+          docker run --rm -v "$PWD":/project -w /project barichello/godot-ci:4.3 godot --headless --path . --quit-after 1500 -- --smoke > smoke.log 2>&1 || true
+          grep -E "SCRIPT ERROR|ERROR|SMOKE|MK_|Parse Error|Invalid" smoke.log | head -100 || true
           if grep -q "SCRIPT ERROR" smoke.log; then echo "main scene script error"; exit 1; fi
+          if grep -q "Parse Error" smoke.log; then echo "script parse error"; exit 1; fi
+          if ! grep -q "SMOKE_OK" smoke.log; then echo "smoke run did not finish all five chapters"; exit 1; fi
+          echo "smoke: all five chapters passed"
       - name: Export APK
         run: |
           mkdir -p build
