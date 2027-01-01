@@ -1,45 +1,64 @@
 extends Node3D
 
+const SPEED := 3.8
+const SPRINT_SPEED := 6.2
+const CROUCH_SPEED := 2.0
+
 var state := "menu"
 var yaw := 0.0
 var pitch := 0.0
 var t := 0.0
 var hp := 100.0
 var stamina := 100.0
-var sprinting := false
-var crouching := false
 var torch_on := true
 var battery := 100.0
-var books := 0
-var books_needed := 3
-var hit_cd := 0.0
-var flee_t := 0.0
-var hurt_t := 0.0
-var msg_t := 0.0
-var moth_state := "idle"
-var exit_open := false
-
+var crouching := false
+var sprint_tog := false
+var has_key := false
+var door_open := false
+var vel := Vector3.ZERO
 var player: CharacterBody3D
 var cam: Camera3D
 var torch: SpotLight3D
 var moth: Node3D
-var wing_pivots: Array = []
-var glow_light: OmniLight3D
-var book_nodes: Array = []
-var exit_pos := Vector3(0.0, 0.0, -12.6)
-var exit_light: OmniLight3D
-var exit_mat: StandardMaterial3D
-
+var rig: Array = []
+var glow: OmniLight3D
+var moth_t := 0.0
+var mstate := "patrol"
+var last_seen := Vector3.ZERO
+var lost_t := 0.0
+var search_t := 0.0
+var flee_t := 0.0
+var hit_cd := 0.0
+var hurt_t := 0.0
+var msg_t := 0.0
+var lamps: Array = []
+var waypoints: Array = []
+var wpi := 0
+var spots: Array = []
+var hiding := false
+var hide_spot: Array = []
+var hide_known := false
+var hide_anim := 0.0
+var hide_prev := Vector3.ZERO
+var door_node: Node3D
+var key_node: Node3D
+var bob_t := 0.0
 var touch_joy := Vector2.ZERO
 var joy_origin := Vector2.ZERO
 var joy_id := -1
 var look_id := -1
 var look_last := Vector2.ZERO
 var _start_latched := false
-
+var _use_latched := false
+var _torch_latched := false
+var music: AudioStreamPlayer
+var heart: AudioStreamPlayer
+var sfx: AudioStreamPlayer
+var voice: AudioStreamPlayer
 var hud: CanvasLayer
 var hp_fill: ColorRect
-var stamina_fill: ColorRect
+var st_fill: ColorRect
 var obj_label: Label
 var msg_label: Label
 var red: ColorRect
@@ -49,31 +68,40 @@ var end_layer: CanvasLayer
 var end_title: Label
 var play_btn: Button
 
-const SPEED := 4.0
-const SPRINT_SPEED := 6.4
-const CROUCH_SPEED := 2.2
-
 func _ready() -> void:
-	_build_world()
-	_build_player()
-	_build_moth()
-	_build_books()
-	_build_exit()
-	_build_ui()
+	_env()
+	_world()
+	_player()
+	_moth()
+	_props()
+	_ui()
+	_audio()
 	_show_menu()
 
-func mat(col: Color, rough := 0.85, metal := 0.0, emit := Color(0, 0, 0), emit_e := 0.0) -> StandardMaterial3D:
+func mat(col: Color, rough := 0.85, tex := "", uv := Vector3.ONE, nrm := "", metal := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
 	m.roughness = rough
 	m.metallic = metal
-	if emit_e > 0.0:
-		m.emission_enabled = true
-		m.emission = emit
-		m.emission_energy_multiplier = emit_e
+	if tex != "" and ResourceLoader.exists("res://assets/tex/" + tex):
+		m.albedo_texture = load("res://assets/tex/" + tex) as Texture2D
+		m.uv1_scale = uv
+	if nrm != "" and ResourceLoader.exists("res://assets/tex/" + nrm):
+		m.normal_enabled = true
+		m.normal_texture = load("res://assets/tex/" + nrm) as Texture2D
+		m.normal_scale = 1.2
 	return m
 
-func solid(size: Vector3, pos: Vector3, m: Material) -> StaticBody3D:
+func emit_mat(col: Color, e: Color, e_e: float, rough := 0.5) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	m.emission_enabled = true
+	m.emission = e
+	m.emission_energy_multiplier = e_e
+	return m
+
+func solid(size: Vector3, pos: Vector3, m: Material, parent: Node = null) -> StaticBody3D:
 	var sb := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
@@ -87,68 +115,154 @@ func solid(size: Vector3, pos: Vector3, m: Material) -> StaticBody3D:
 	mi.material_override = m
 	sb.add_child(mi)
 	sb.position = pos
-	add_child(sb)
+	if parent == null:
+		add_child(sb)
+	else:
+		parent.add_child(sb)
 	return sb
 
-func _build_world() -> void:
+func prop(size: Vector3, pos: Vector3, m: Material, parent: Node = null) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = m
+	mi.position = pos
+	if parent == null:
+		add_child(mi)
+	else:
+		parent.add_child(mi)
+	return mi
+
+func cyl(r: float, h: float, pos: Vector3, m: Material, rot := Vector3.ZERO, parent: Node = null) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = h
+	mi.mesh = cm
+	mi.material_override = m
+	mi.position = pos
+	mi.rotation_degrees = rot
+	if parent == null:
+		add_child(mi)
+	else:
+		parent.add_child(mi)
+	return mi
+
+func lamp(pos: Vector3, col: Color, energy: float, rng: float) -> void:
+	var ol := OmniLight3D.new()
+	ol.position = pos
+	ol.light_color = col
+	ol.light_energy = energy
+	ol.omni_range = rng
+	ol.omni_attenuation = 1.4
+	ol.shadow_enabled = true
+	add_child(ol)
+	lamps.append([ol, energy, randf() * 6.28])
+
+func _env() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.01, 0.01, 0.02)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.2, 0.22, 0.34)
-	env.ambient_light_energy = 0.22
+	env.ambient_light_color = Color(0.16, 0.17, 0.28)
+	env.ambient_light_energy = 0.2
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.08
 	env.glow_enabled = true
-	env.glow_intensity = 0.7
-	env.glow_bloom = 0.12
+	env.glow_intensity = 0.9
+	env.glow_bloom = 0.15
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.03, 0.03, 0.06)
-	env.fog_density = 0.03
+	env.fog_light_color = Color(0.035, 0.03, 0.055)
+	env.fog_density = 0.04
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.05
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
-	var floor_m := mat(Color(0.3, 0.21, 0.14), 0.7)
-	var wall_m := mat(Color(0.55, 0.5, 0.4), 0.95)
-	var wood_m := mat(Color(0.22, 0.14, 0.09), 0.8)
+func _shelf(pos: Vector3, size: Vector3, wood: Material, rng: RandomNumberGenerator) -> void:
+	prop(size, pos, wood)
+	var along_z := size.z > size.x
+	for row in range(4):
+		var y: float = pos.y - 0.95 + row * 0.62
+		for i in range(13):
+			if rng.randf() < 0.2:
+				continue
+			var bs := Vector3(0.3, 0.46, 0.32) if along_z else Vector3(0.32, 0.46, 0.3)
+			var bpos := Vector3(pos.x, y, pos.z)
+			if along_z:
+				bpos.z = pos.z - 1.3 + i * 0.21
+				bpos.x = pos.x + (size.x * 0.5 + 0.02) * (1.0 if pos.x < 0 else -1.0)
+			else:
+				bpos.x = pos.x - 1.3 + i * 0.21
+				bpos.z = pos.z + (size.z * 0.5 + 0.02) * (-1.0 if pos.z > 0 else 1.0)
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color.from_hsv(rng.randf_range(0.03, 0.12), rng.randf_range(0.3, 0.5), rng.randf_range(0.25, 0.45))
+			m.roughness = 0.85
+			prop(bs, bpos, m)
+
+func _wardrobe(pos: Vector3, face_y: float) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation_degrees.y = face_y
+	add_child(root)
+	var wood := mat(Color(0.3, 0.2, 0.12), 0.8, "wood_c.jpg", Vector3(1, 1, 1), "wood_n.jpg")
+	var dark := mat(Color(0.04, 0.035, 0.03), 0.95)
+	prop(Vector3(0.14, 2.2, 1.2), Vector3(-0.52, 1.1, 0), wood, root)
+	prop(Vector3(0.14, 2.2, 1.2), Vector3(0.52, 1.1, 0), wood, root)
+	prop(Vector3(1.18, 0.14, 1.2), Vector3(0, 2.13, 0), wood, root)
+	prop(Vector3(1.18, 0.14, 1.2), Vector3(0, 0.07, 0), wood, root)
+	prop(Vector3(1.18, 2.2, 0.08), Vector3(0, 1.1, -0.58), dark, root)
+	var dl := Node3D.new()
+	dl.position = Vector3(-0.5, 1.1, 0.58)
+	root.add_child(dl)
+	prop(Vector3(0.48, 2.0, 0.06), Vector3(0.24, 0, 0), wood, dl)
+	var dr := Node3D.new()
+	dr.position = Vector3(0.5, 1.1, 0.58)
+	root.add_child(dr)
+	prop(Vector3(0.48, 2.0, 0.06), Vector3(-0.24, 0, 0), wood, dr)
+	solid(Vector3(1.2, 2.2, 0.3), pos + Vector3(sin(deg_to_rad(face_y)), 1.1, cos(deg_to_rad(face_y))) * -0.45, dark)
+	spots.append([root, dl, dr, pos + Vector3(sin(deg_to_rad(face_y)), 0, cos(deg_to_rad(face_y))) * 0.6])
+
+func _world() -> void:
+	var floor_m := mat(Color(0.42, 0.3, 0.2), 0.72, "wood_c.jpg", Vector3(7, 7, 7), "wood_n.jpg")
+	var wall_m := mat(Color(0.6, 0.56, 0.47), 0.95, "wall_c.jpg", Vector3(8, 4, 8), "wall_n.jpg")
+	var wood := mat(Color(0.26, 0.17, 0.1), 0.8, "wood_c.jpg", Vector3(2, 2, 2), "wood_n.jpg")
 	solid(Vector3(28, 0.3, 28), Vector3(0, -0.15, 0), floor_m)
 	solid(Vector3(28, 0.3, 28), Vector3(0, 3.95, 0), wall_m)
 	solid(Vector3(28, 4.1, 0.4), Vector3(0, 1.9, -14), wall_m)
 	solid(Vector3(28, 4.1, 0.4), Vector3(0, 1.9, 14), wall_m)
 	solid(Vector3(0.4, 4.1, 28), Vector3(-14, 1.9, 0), wall_m)
 	solid(Vector3(0.4, 4.1, 28), Vector3(14, 1.9, 0), wall_m)
-	# interior partitions: library shelves and walls
-	solid(Vector3(0.4, 3.2, 12), Vector3(-6, 1.6, -4), wall_m)
-	solid(Vector3(0.4, 3.2, 9), Vector3(6, 1.6, 5), wall_m)
-	solid(Vector3(10, 3.2, 0.4), Vector3(-9, 1.6, 6), wall_m)
-	solid(Vector3(8, 3.2, 0.4), Vector3(10, 1.6, -3), wall_m)
-	solid(Vector3(1.4, 2.6, 1.4), Vector3(-8, 1.3, -9), wood_m)
-	solid(Vector3(1.4, 2.6, 1.4), Vector3(9, 1.3, 9), wood_m)
-	solid(Vector3(1.4, 2.6, 1.4), Vector3(-2, 1.3, 5), wood_m)
-	solid(Vector3(3.0, 1.0, 1.2), Vector3(3, 0.5, -8), wood_m)
+	solid(Vector3(0.4, 3.2, 9), Vector3(-6, 1.6, -5), wall_m)
+	solid(Vector3(0.4, 3.2, 8), Vector3(6, 1.6, 4), wall_m)
+	solid(Vector3(8, 3.2, 0.4), Vector3(-9, 1.6, 5), wall_m)
+	solid(Vector3(7, 3.2, 0.4), Vector3(9, 1.6, -4), wall_m)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for z in [-9.0, -3.0, 3.0, 9.0]:
+		_shelf(Vector3(-13.0, 1.3, z), Vector3(0.5, 2.5, 3.2), wood, rng)
+		_shelf(Vector3(13.0, 1.3, z), Vector3(0.5, 2.5, 3.2), wood, rng)
+	for x in [-9.0, 9.0]:
+		_shelf(Vector3(x, 1.3, 13.0), Vector3(3.2, 2.5, 0.5), wood, rng)
+		_shelf(Vector3(x, 1.3, -13.0), Vector3(3.2, 2.5, 0.5), wood, rng)
+	lamp(Vector3(-9, 3.1, -8), Color(1.0, 0.76, 0.46), 2.6, 13.0)
+	lamp(Vector3(9, 3.1, 1), Color(1.0, 0.76, 0.46), 2.4, 13.0)
+	lamp(Vector3(-2, 3.1, 9.5), Color(1.0, 0.72, 0.42), 2.2, 12.0)
+	lamp(Vector3(10, 3.1, 10), Color(1.0, 0.7, 0.42), 1.6, 10.0)
+	_wardrobe(Vector3(-10.5, 0, 11.6), 180.0)
+	_wardrobe(Vector3(10.5, 0, 11.6), 180.0)
+	_wardrobe(Vector3(11.9, 0, -9.0), 270.0)
+	_wardrobe(Vector3(-11.9, 0, -8.0), 90.0)
+	for wp in [Vector3(-9, 1.5, -8), Vector3(9, 1.5, -6), Vector3(9, 1.5, 6), Vector3(-8, 1.5, 8), Vector3(0, 1.5, 0)]:
+		waypoints.append(wp)
 
-	var lamp_m := mat(Color(1.0, 0.9, 0.7), 0.5, 0.0, Color(1.0, 0.72, 0.38), 3.0)
-	for lp in [Vector3(-9, 3.0, -8), Vector3(9, 3.0, 0), Vector3(-3, 3.0, 9), Vector3(10, 3.0, 10)]:
-		var bulb := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.09
-		sm.height = 0.18
-		bulb.mesh = sm
-		bulb.material_override = lamp_m
-		bulb.position = lp
-		add_child(bulb)
-		var ol := OmniLight3D.new()
-		ol.position = lp + Vector3(0, -0.15, 0)
-		ol.light_color = Color(1.0, 0.78, 0.5)
-		ol.light_energy = 2.6
-		ol.omni_range = 13.0
-		ol.omni_attenuation = 1.5
-		ol.shadow_enabled = true
-		add_child(ol)
-
-func _build_player() -> void:
+func _player() -> void:
 	player = CharacterBody3D.new()
-	player.position = Vector3(0, 0.2, 11.0)
+	player.position = Vector3(0.0, 0.3, 11.0)
 	add_child(player)
 	var col := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
@@ -165,102 +279,244 @@ func _build_player() -> void:
 	torch = SpotLight3D.new()
 	torch.position = Vector3(0.18, -0.12, 0.05)
 	torch.light_color = Color(1.0, 0.94, 0.82)
-	torch.light_energy = 6.0
-	torch.spot_range = 24.0
+	torch.light_energy = 5.5
+	torch.spot_range = 22.0
 	torch.spot_angle = 26.0
 	torch.spot_attenuation = 1.1
 	torch.shadow_enabled = true
 	cam.add_child(torch)
 
-func _build_moth() -> void:
+func _wing_tex(fore: bool) -> ImageTexture:
+	var n := 128
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for py in range(n):
+		for px in range(n):
+			var x: float = float(px) / float(n)
+			var y: float = 1.0 - float(py) / float(n)
+			var d := 9.0
+			if fore:
+				var cx: float = 0.45
+				var cy: float = 0.42 + 0.2 * x
+				d = sqrt(pow((x - cx) / 0.56, 2.0) + pow((y - cy) / 0.5, 2.0))
+			else:
+				var cx2: float = 0.42
+				var cy2: float = 0.3 - 0.15 * x
+				d = sqrt(pow((x - cx2) / 0.46, 2.0) + pow((y - cy2) / 0.46, 2.0))
+			if d >= 1.0 or x < 0.03:
+				img.set_pixel(px, py, Color(0, 0, 0, 0))
+				continue
+			var r := 0.88
+			var g := 0.82
+			var b := 0.68
+			var h: float = abs(sin(x * 91.7 + y * 173.3) * 43758.5)
+			h = h - floor(h)
+			var sp := (h - 0.5) * 0.1
+			r += sp
+			g += sp
+			b += sp
+			var ang: float = atan2(y - 0.08, x + 0.05)
+			if abs(sin(ang * 7.5)) < 0.14 and x > 0.12:
+				r = lerpf(r, 0.33, 0.8)
+				g = lerpf(g, 0.25, 0.8)
+				b = lerpf(b, 0.18, 0.8)
+			if d > 0.78:
+				var k: float = (d - 0.78) / 0.22
+				r = lerpf(r, 0.24, k * 0.85)
+				g = lerpf(g, 0.17, k * 0.85)
+				b = lerpf(b, 0.12, k * 0.85)
+			if fore:
+				var ed: float = sqrt(pow(x - 0.68, 2.0) + pow(y - 0.52, 2.0))
+				if ed < 0.13:
+					if ed < 0.05:
+						r = 0.07
+						g = 0.05
+						b = 0.06
+					else:
+						r = 0.95
+						g = 0.55
+						b = 0.16
+			var a: float = clampf((1.0 - d) * 12.0, 0.0, 1.0)
+			img.set_pixel(px, py, Color(clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0), a))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+func _moth() -> void:
 	moth = Node3D.new()
-	moth.position = Vector3(-9, 2.0, -8)
+	moth.position = Vector3(-9, 2.1, -8)
 	add_child(moth)
-	var body_m := mat(Color(0.86, 0.83, 0.74), 0.85, 0.0, Color(0.4, 0.36, 0.28), 0.35)
+	var root := Node3D.new()
+	moth.add_child(root)
+	var fur := mat(Color(0.62, 0.55, 0.44), 0.95)
+	fur.emission_enabled = true
+	fur.emission = Color(0.35, 0.3, 0.22)
+	fur.emission_energy_multiplier = 0.4
 	var body := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 0.22
-	sph.height = 1.3
-	body.mesh = sph
-	body.material_override = body_m
-	moth.add_child(body)
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.13
+	cap.height = 1.0
+	body.mesh = cap
+	body.material_override = fur
+	body.rotation_degrees = Vector3(-90, 0, 0)
+	body.position = Vector3(0, 0.1, 0.1)
+	root.add_child(body)
+	var thorax := MeshInstance3D.new()
+	var ts := SphereMesh.new()
+	ts.radius = 0.21
+	ts.height = 0.42
+	thorax.mesh = ts
+	thorax.material_override = fur
+	thorax.position = Vector3(0, 0.12, -0.22)
+	root.add_child(thorax)
+	var head_pivot := Node3D.new()
+	head_pivot.position = Vector3(0, 0.15, -0.45)
+	root.add_child(head_pivot)
 	var head := MeshInstance3D.new()
 	var hs := SphereMesh.new()
-	hs.radius = 0.17
-	hs.height = 0.34
+	hs.radius = 0.14
+	hs.height = 0.28
 	head.mesh = hs
-	head.material_override = body_m
-	head.position = Vector3(0, 0.72, 0.05)
-	moth.add_child(head)
-	var eye_m := mat(Color(1.0, 0.65, 0.2), 0.4, 0.0, Color(1.0, 0.62, 0.2), 4.5)
+	head.material_override = fur
+	head_pivot.add_child(head)
+	var eye_m := emit_mat(Color(1.0, 0.62, 0.2), Color(1.0, 0.58, 0.16), 5.0, 0.4)
 	for s in [-1, 1]:
 		var eye := MeshInstance3D.new()
 		var es := SphereMesh.new()
-		es.radius = 0.035
-		es.height = 0.07
+		es.radius = 0.05
+		es.height = 0.1
 		eye.mesh = es
 		eye.material_override = eye_m
-		eye.position = Vector3(s * 0.07, 0.74, 0.19)
-		moth.add_child(eye)
-	var wing_m := mat(Color(0.78, 0.73, 0.62), 0.9, 0.0, Color(0.3, 0.25, 0.18), 0.5)
-	wing_m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		eye.position = Vector3(s * 0.085, 0.03, -0.1)
+		head_pivot.add_child(eye)
+	var ant_m := mat(Color(0.3, 0.24, 0.18), 0.9)
+	var ants: Array = []
 	for s in [-1, 1]:
-		var pv := Node3D.new()
-		pv.position = Vector3(0, 0.3, 0)
-		moth.add_child(pv)
-		wing_pivots.append([pv, s])
-		for k in [0, 1]:
-			var w := MeshInstance3D.new()
-			var pm := PlaneMesh.new()
-			pm.size = Vector2(1.15 - k * 0.35, 0.85 - k * 0.25)
-			w.mesh = pm
-			w.material_override = wing_m
-			w.rotation_degrees = Vector3(-90, 0, 0)
-			w.position = Vector3(s * (0.55 - k * 0.18), -k * 0.42, 0)
-			pv.add_child(w)
-	glow_light = OmniLight3D.new()
-	glow_light.light_color = Color(0.75, 0.65, 1.0)
-	glow_light.light_energy = 0.9
-	glow_light.omni_range = 6.5
-	moth.add_child(glow_light)
+		var ap := Node3D.new()
+		ap.position = Vector3(s * 0.06, 0.12, -0.08)
+		ap.rotation_degrees = Vector3(-35, 0, s * 22)
+		head_pivot.add_child(ap)
+		var a := MeshInstance3D.new()
+		var cyc := CylinderMesh.new()
+		cyc.top_radius = 0.006
+		cyc.bottom_radius = 0.02
+		cyc.height = 0.42
+		a.mesh = cyc
+		a.material_override = ant_m
+		a.position = Vector3(0, 0.21, 0)
+		ap.add_child(a)
+		ants.append(ap)
+	for i in range(3):
+		for s in [-1, 1]:
+			var leg := MeshInstance3D.new()
+			var lc := CylinderMesh.new()
+			lc.top_radius = 0.012
+			lc.bottom_radius = 0.008
+			lc.height = 0.36
+			leg.mesh = lc
+			leg.material_override = ant_m
+			leg.position = Vector3(s * 0.12, -0.02, -0.34 + i * 0.16)
+			leg.rotation_degrees = Vector3(0, 0, s * 55)
+			root.add_child(leg)
+	var wm_f := StandardMaterial3D.new()
+	wm_f.albedo_texture = _wing_tex(true)
+	wm_f.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	wm_f.alpha_scissor_threshold = 0.5
+	wm_f.cull_mode = BaseMaterial3D.CULL_DISABLED
+	wm_f.roughness = 0.85
+	wm_f.emission_enabled = true
+	wm_f.emission = Color(0.5, 0.44, 0.34)
+	wm_f.emission_energy_multiplier = 0.25
+	var wm_h := StandardMaterial3D.new()
+	wm_h.albedo_texture = _wing_tex(false)
+	wm_h.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	wm_h.alpha_scissor_threshold = 0.5
+	wm_h.cull_mode = BaseMaterial3D.CULL_DISABLED
+	wm_h.roughness = 0.85
+	wm_h.emission_enabled = true
+	wm_h.emission = Color(0.45, 0.38, 0.3)
+	wm_h.emission_energy_multiplier = 0.25
+	var piv: Array = []
+	for s in [-1, 1]:
+		var pf := Node3D.new()
+		pf.position = Vector3(s * 0.1, 0.18, -0.22)
+		if s < 0:
+			pf.scale.x = -1.0
+		root.add_child(pf)
+		var wf := MeshInstance3D.new()
+		var fm := PlaneMesh.new()
+		fm.size = Vector2(1.15, 0.9)
+		wf.mesh = fm
+		wf.material_override = wm_f
+		wf.rotation_degrees = Vector3(-90, 0, 0)
+		wf.position = Vector3(s * 0.55, 0.02, -0.15)
+		pf.add_child(wf)
+		piv.append(pf)
+		var ph := Node3D.new()
+		ph.position = Vector3(s * 0.1, 0.14, 0.04)
+		if s < 0:
+			ph.scale.x = -1.0
+		root.add_child(ph)
+		var wh := MeshInstance3D.new()
+		var hm := PlaneMesh.new()
+		hm.size = Vector2(0.95, 0.85)
+		wh.mesh = hm
+		wh.material_override = wm_h
+		wh.rotation_degrees = Vector3(-90, 0, 0)
+		wh.position = Vector3(s * 0.45, -0.02, 0.28)
+		ph.add_child(wh)
+		piv.append(ph)
+	glow = OmniLight3D.new()
+	glow.light_color = Color(0.75, 0.65, 1.0)
+	glow.light_energy = 0.9
+	glow.omni_range = 6.5
+	root.add_child(glow)
+	rig = [piv[1], piv[0], piv[3], piv[2], head_pivot, ants[0], ants[1], root]
 
-func _build_books() -> void:
-	var book_m := mat(Color(0.7, 0.5, 0.25), 0.7, 0.0, Color(1.0, 0.7, 0.3), 2.2)
-	var spots := [Vector3(-10, 0.9, -10), Vector3(10, 0.9, 9), Vector3(-9, 0.9, 9)]
-	for sp in spots:
-		var holder := Node3D.new()
-		holder.position = sp
-		add_child(holder)
-		var b := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.28, 0.36, 0.08)
-		b.mesh = bm
-		b.material_override = book_m
-		holder.add_child(b)
-		var gl := OmniLight3D.new()
-		gl.light_color = Color(1.0, 0.7, 0.35)
-		gl.light_energy = 1.4
-		gl.omni_range = 3.2
-		holder.add_child(gl)
-		book_nodes.append(holder)
+func _props() -> void:
+	# front door: green when unlocked
+	var dm := emit_mat(Color(0.3, 0.45, 0.3), Color(0.2, 0.9, 0.35), 0.25, 0.6)
+	door_node = Node3D.new()
+	door_node.position = Vector3(0.0, 0.0, -13.75)
+	add_child(door_node)
+	prop(Vector3(2.4, 3.2, 0.24), Vector3(0, 1.6, 0), dm, door_node)
+	prop(Vector3(0.5, 0.16, 0.14), Vector3(0.95, 1.5, 0.16), mat(Color(0.75, 0.65, 0.3), 0.4, "", Vector3.ONE, "", 0.8), door_node)
+	door_node.set_meta("mat", dm)
+	# the key: on a small side table in a dark corner
+	var table := mat(Color(0.22, 0.15, 0.1), 0.8, "wood_c.jpg", Vector3(1, 1, 1), "wood_n.jpg")
+	solid(Vector3(0.9, 0.08, 0.5), Vector3(-9.2, 0.95, -9.2), table)
+	for lx in [-0.38, 0.38]:
+		for lz in [-0.18, 0.18]:
+			prop(Vector3(0.08, 0.92, 0.08), Vector3(-9.2 + lx, 0.46, -9.2 + lz), table)
+	key_node = Node3D.new()
+	key_node.position = Vector3(-9.2, 1.06, -9.2)
+	add_child(key_node)
+	var km := emit_mat(Color(0.95, 0.8, 0.3), Color(1.0, 0.8, 0.25), 2.8, 0.3)
+	prop(Vector3(0.22, 0.03, 0.05), Vector3(0, 0.03, 0), km, key_node)
+	prop(Vector3(0.07, 0.03, 0.07), Vector3(0.14, 0.03, 0), km, key_node)
+	prop(Vector3(0.05, 0.03, 0.04), Vector3(-0.11, 0.03, 0.03), km, key_node)
+	var kl := OmniLight3D.new()
+	kl.light_color = Color(1.0, 0.8, 0.3)
+	kl.light_energy = 1.2
+	kl.omni_range = 2.5
+	key_node.add_child(kl)
 
-func _build_exit() -> void:
-	exit_mat = mat(Color(0.3, 0.45, 0.3), 0.6, 0.0, Color(0.2, 0.9, 0.35), 0.0)
-	var door := MeshInstance3D.new()
-	var dm := BoxMesh.new()
-	dm.size = Vector3(2.2, 3.2, 0.25)
-	door.mesh = dm
-	door.material_override = exit_mat
-	door.position = Vector3(exit_pos.x, 1.6, exit_pos.z)
-	add_child(door)
-	exit_light = OmniLight3D.new()
-	exit_light.position = Vector3(exit_pos.x, 2.2, exit_pos.z + 0.8)
-	exit_light.light_color = Color(0.3, 1.0, 0.45)
-	exit_light.light_energy = 0.4
-	exit_light.omni_range = 5.0
-	add_child(exit_light)
+func _audio() -> void:
+	music = _mk("res://assets/aud/track_main.mp3", -16.0, true)
+	heart = _mk("res://assets/aud/extra_th.mp3", -40.0, true)
+	sfx = _mk("res://assets/aud/wolf_u.mp3", -3.0, false)
+	voice = _mk("res://assets/aud/voice_v.mp3", -4.0, false)
 
-func _build_ui() -> void:
+func _mk(path: String, db: float, loop: bool) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	if ResourceLoader.exists(path):
+		var st: AudioStream = load(path)
+		if st is AudioStreamMP3:
+			(st as AudioStreamMP3).loop = loop
+		p.stream = st
+	p.volume_db = db
+	add_child(p)
+	return p
+
+func _ui() -> void:
 	hud = CanvasLayer.new()
 	hud.layer = 5
 	add_child(hud)
@@ -279,18 +535,16 @@ func _build_ui() -> void:
 	st_bg.position = Vector2(18, 44)
 	st_bg.size = Vector2(228, 12)
 	hud.add_child(st_bg)
-	stamina_fill = ColorRect.new()
-	stamina_fill.color = Color(0.95, 0.78, 0.35, 1.0)
-	stamina_fill.position = Vector2(21, 47)
-	stamina_fill.size = Vector2(222, 6)
-	hud.add_child(stamina_fill)
-
+	st_fill = ColorRect.new()
+	st_fill.color = Color(0.95, 0.78, 0.35, 1.0)
+	st_fill.position = Vector2(21, 47)
+	st_fill.size = Vector2(222, 6)
+	hud.add_child(st_fill)
 	obj_label = Label.new()
-	obj_label.text = "Books 0/3"
-	obj_label.position = Vector2(-250, 16)
+	obj_label.text = "Find the front door key"
 	obj_label.anchor_left = 1.0
 	obj_label.anchor_right = 1.0
-	obj_label.offset_left = -250
+	obj_label.offset_left = -320
 	obj_label.offset_right = -16
 	obj_label.offset_top = 16
 	obj_label.offset_bottom = 48
@@ -298,36 +552,26 @@ func _build_ui() -> void:
 	obj_label.add_theme_font_size_override("font_size", 20)
 	obj_label.add_theme_color_override("font_color", Color(0.95, 0.9, 0.78))
 	hud.add_child(obj_label)
-
 	msg_label = Label.new()
-	msg_label.text = ""
 	msg_label.anchor_left = 0.5
 	msg_label.anchor_right = 0.5
 	msg_label.anchor_top = 1.0
 	msg_label.anchor_bottom = 1.0
-	msg_label.offset_left = -300
-	msg_label.offset_right = 300
-	msg_label.offset_top = -120
-	msg_label.offset_bottom = -84
+	msg_label.offset_left = -320
+	msg_label.offset_right = 320
+	msg_label.offset_top = -128
+	msg_label.offset_bottom = -88
 	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	msg_label.add_theme_font_size_override("font_size", 22)
 	msg_label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.7))
 	hud.add_child(msg_label)
-
 	red = ColorRect.new()
 	red.color = Color(0.6, 0.02, 0.08, 0.0)
 	red.set_anchors_preset(Control.PRESET_FULL_RECT)
 	red.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(red)
-
-	# touch action buttons
-	var btn_cfg := [
-		["TORCH", 1.0, 1.0, -122, -122, -26, -26],
-		["RUN", 1.0, 1.0, -122, -218, -26, -126],
-		["USE", 1.0, 1.0, -218, -218, -126, -126],
-		["II", 1.0, 0.0, -70, 16, -16, 70]
-	]
-	for bc in btn_cfg:
+	var btns := [["TORCH", 1.0, 1.0, -122, -122, -26, -26, "torch"], ["RUN", 1.0, 1.0, -122, -218, -26, -126, "run"], ["USE", 1.0, 1.0, -218, -218, -126, -126, "use"], ["II", 1.0, 0.0, -70, 16, -16, 70, "pause"]]
+	for bc in btns:
 		var b := Button.new()
 		b.text = bc[0]
 		b.anchor_left = bc[1]
@@ -341,16 +585,16 @@ func _build_ui() -> void:
 		b.add_theme_font_size_override("font_size", 16)
 		b.focus_mode = Control.FOCUS_NONE
 		hud.add_child(b)
-		if bc[0] == "TORCH":
+		var act: String = bc[7]
+		if act == "torch":
 			b.pressed.connect(_toggle_torch)
-		elif bc[0] == "RUN":
-			b.pressed.connect(_toggle_sprint)
-		elif bc[0] == "USE":
+		elif act == "run":
+			b.pressed.connect(func() -> void: sprint_tog = not sprint_tog)
+		elif act == "use":
 			b.pressed.connect(_use)
-		elif bc[0] == "II":
+		else:
 			b.pressed.connect(_toggle_pause)
-
-	# pause overlay
+	# pause
 	pause_layer = CanvasLayer.new()
 	pause_layer.layer = 10
 	add_child(pause_layer)
@@ -385,8 +629,7 @@ func _build_ui() -> void:
 	pquit.add_theme_font_size_override("font_size", 24)
 	pquit.pressed.connect(func() -> void: get_tree().quit())
 	pbox.add_child(pquit)
-
-	# end overlay (death or win)
+	# end
 	end_layer = CanvasLayer.new()
 	end_layer.layer = 12
 	add_child(end_layer)
@@ -414,8 +657,7 @@ func _build_ui() -> void:
 	retry.add_theme_font_size_override("font_size", 24)
 	retry.pressed.connect(func() -> void: get_tree().reload_current_scene())
 	ebox.add_child(retry)
-
-	# main menu
+	# menu
 	menu_layer = CanvasLayer.new()
 	menu_layer.layer = 14
 	add_child(menu_layer)
@@ -455,11 +697,15 @@ func _build_ui() -> void:
 	mquit.pressed.connect(func() -> void: get_tree().quit())
 	mbox.add_child(mquit)
 	var mhelp := Label.new()
-	mhelp.text = "WASD move · Shift run · F torch · E take · Esc pause · gamepad: sticks, A take, X torch, Start pause"
+	mhelp.text = "WASD move · Shift run · C crouch · F torch · E use · Esc pause\nShe hears you run. Hide in wardrobes. Find the key, reach the front door."
 	mhelp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mhelp.add_theme_font_size_override("font_size", 15)
 	mhelp.add_theme_color_override("font_color", Color(0.6, 0.58, 0.66))
 	mbox.add_child(mhelp)
+
+func _say(s: String) -> void:
+	msg_label.text = s
+	msg_t = 2.8
 
 func _show_menu() -> void:
 	state = "menu"
@@ -473,48 +719,18 @@ func _start_game() -> void:
 	state = "playing"
 	if not OS.has_feature("mobile"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if music.stream != null:
+		music.play()
+	if heart.stream != null:
+		heart.play()
+	if voice.stream != null:
+		voice.play()
+	_say("Find the front door key. Stay quiet.")
 
 func _toggle_torch() -> void:
 	if battery > 0.0 and state == "playing":
 		torch_on = not torch_on
 		torch.visible = torch_on
-
-func _toggle_sprint() -> void:
-	sprinting = not sprinting
-
-func _use() -> void:
-	if state != "playing":
-		return
-	var best := -1
-	var best_d := 2.6
-	for i in range(book_nodes.size()):
-		var n: Node3D = book_nodes[i]
-		var d: float = n.position.distance_to(player.position)
-		if d < best_d:
-			best_d = d
-			best = i
-	if best >= 0:
-		var bn: Node3D = book_nodes[best]
-		bn.queue_free()
-		book_nodes.remove_at(best)
-		books += 1
-		_say("Book taken. " + str(books) + " of " + str(books_needed))
-		_update_obj()
-		if books >= books_needed:
-			exit_open = true
-			exit_mat.emission_energy_multiplier = 2.4
-			exit_light.light_energy = 2.2
-			_say("The front door is open. Get out.")
-
-func _update_obj() -> void:
-	if exit_open:
-		obj_label.text = "Reach the front door"
-	else:
-		obj_label.text = "Books " + str(books) + "/" + str(books_needed)
-
-func _say(text: String) -> void:
-	msg_label.text = text
-	msg_t = 2.6
 
 func _toggle_pause() -> void:
 	if state == "playing":
@@ -534,21 +750,85 @@ func _end_game(won: bool) -> void:
 	state = "won" if won else "dead"
 	end_title.text = "YOU ESCAPED" if won else "CAUGHT"
 	end_layer.get_meta("dim").visible = true
+	music.stop()
+	heart.stop()
 	if not OS.has_feature("mobile"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _damage(amount: float, from: Vector3) -> void:
 	hp = max(0.0, hp - amount)
-	hurt_t = 0.45
+	hurt_t = 0.5
+	if sfx.stream != null:
+		sfx.play()
 	var push := player.position - from
 	push.y = 0.0
 	if push.length() > 0.01:
-		vel += push.normalized() * 6.0
+		vel += push.normalized() * 7.0
 	if hp <= 0.0:
 		_end_game(false)
 
+func _nearest_spot() -> int:
+	var best := -1
+	var bd := 2.4
+	for i in range(spots.size()):
+		var e = spots[i]
+		var c: Vector3 = (e[0] as Node3D).position
+		var d: float = Vector2(c.x - player.position.x, c.z - player.position.z).length()
+		if d < bd:
+			bd = d
+			best = i
+	return best
+
+func _use() -> void:
+	if state != "playing":
+		return
+	if hiding:
+		_hide_exit()
+		return
+	if not has_key and key_node != null and key_node.visible:
+		if Vector2(key_node.position.x - player.position.x, key_node.position.z - player.position.z).length() < 2.0:
+			has_key = true
+			key_node.queue_free()
+			key_node = null
+			obj_label.text = "Unlock the front door"
+			_say("Front door key taken. The door is at the far end.")
+			return
+	if has_key and Vector2(door_node.position.x - player.position.x, door_node.position.z - player.position.z).length() < 2.4:
+		if not door_open:
+			door_open = true
+			var dm = door_node.get_meta("mat")
+			(dm as StandardMaterial3D).emission_energy_multiplier = 2.6
+			obj_label.text = "Get out"
+			_say("The lock turns. Go.")
+		return
+	var si := _nearest_spot()
+	if si >= 0 and mstate != "chase":
+		_hide_enter(si)
+	elif si >= 0:
+		_hide_enter(si)
+
+func _hide_enter(i: int) -> void:
+	hiding = true
+	hide_spot = spots[i]
+	hide_anim = 0.0
+	hide_prev = player.position
+	var root: Node3D = hide_spot[0]
+	hide_known = moth.position.distance_to(root.position) < 7.0
+	player.position = root.position + Vector3(0, 0.05, 0)
+	vel = Vector3.ZERO
+	yaw = root.rotation.y + PI
+	_say("Hold still. Do not breathe." if hide_known else "Hidden.")
+
+func _hide_exit() -> void:
+	hiding = false
+	player.position = hide_prev
+	var dl: Node3D = hide_spot[1]
+	var dr: Node3D = hide_spot[2]
+	dl.rotation.y = -1.9
+	dr.rotation.y = 1.9
+
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and state == "playing":
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and state == "playing" and not hiding:
 		yaw -= event.relative.x * 0.0022
 		pitch = clamp(pitch - event.relative.y * 0.0022, -1.25, 1.25)
 	elif event is InputEventMouseButton and event.pressed:
@@ -593,7 +873,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			yaw -= dd.x * 0.005
 			pitch = clamp(pitch - dd.y * 0.005, -1.25, 1.25)
 
-var vel := Vector3.ZERO
+func _los(from: Vector3, to: Vector3) -> bool:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	q.exclude = [player.get_rid()]
+	var hit := space.intersect_ray(q)
+	return hit.is_empty()
 
 func _process(delta: float) -> void:
 	if Input.is_joy_button_pressed(0, JOY_BUTTON_START):
@@ -608,105 +893,196 @@ func _process(delta: float) -> void:
 	if state != "playing":
 		return
 	t += delta
-	# stamina + battery + timers
+	# timers/fx
+	for e in lamps:
+		var l = e[0]
+		if is_instance_valid(l):
+			(l as OmniLight3D).light_energy = float(e[1]) * (0.86 + 0.1 * sin(t * 9.0 + float(e[2])) + 0.05 * sin(t * 23.0 + float(e[2]) * 2.0))
 	var moving := Vector2(vel.x, vel.z).length() > 0.5
-	var want_sprint := sprinting or Input.is_key_pressed(KEY_SHIFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK)
+	var want_sprint := sprint_tog or Input.is_key_pressed(KEY_SHIFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK)
 	if want_sprint and moving and stamina > 1.0 and not crouching:
 		stamina = max(0.0, stamina - 22.0 * delta)
 	elif stamina < 100.0:
 		stamina = min(100.0, stamina + 12.0 * delta)
 	if torch_on:
-		battery = max(0.0, battery - 1.5 * delta)
+		battery = max(0.0, battery - 1.3 * delta)
 		if battery <= 0.0:
 			torch_on = false
 			torch.visible = false
 			_say("The torch has died.")
-	stamina_fill.size.x = 222.0 * stamina / 100.0
+	st_fill.size.x = 222.0 * stamina / 100.0
 	hp_fill.size.x = 222.0 * hp / 100.0
 	if hurt_t > 0.0:
 		hurt_t -= delta
-	red.color.a = clamp(hurt_t * 1.6, 0.0, 0.55)
+	red.color.a = clampf(hurt_t * 1.6, 0.0, 0.55)
 	if msg_t > 0.0:
 		msg_t -= delta
 		if msg_t <= 0.0:
 			msg_label.text = ""
-	# look with gamepad right stick
-	var rx := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
-	var ry := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
-	if abs(rx) > 0.15:
-		yaw -= rx * 2.4 * delta
-	if abs(ry) > 0.15:
-		pitch = clamp(pitch - ry * 1.8 * delta, -1.25, 1.25)
-	if Input.is_joy_button_pressed(0, JOY_BUTTON_X):
-		if not _x_latched:
-			_x_latched = true
-			_toggle_torch()
-	else:
-		_x_latched = false
-	if Input.is_joy_button_pressed(0, JOY_BUTTON_A):
-		if not _a_latched:
-			_a_latched = true
-			_use()
-	else:
-		_a_latched = false
-	# prompt when near a book
-	if msg_t <= 0.0 and not exit_open:
-		var near := false
-		for n in book_nodes:
-			var n3: Node3D = n
-			if n3.position.distance_to(player.position) < 2.6:
-				near = true
-		msg_label.text = "Press E / USE to take the book" if near else ""
+	# pad look
+	if not hiding:
+		var rx := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
+		var ry := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
+		if abs(rx) > 0.15:
+			yaw -= rx * 2.4 * delta
+		if abs(ry) > 0.15:
+			pitch = clamp(pitch - ry * 1.8 * delta, -1.25, 1.25)
+		if Input.is_joy_button_pressed(0, JOY_BUTTON_X):
+			if not _torch_latched:
+				_torch_latched = true
+				_toggle_torch()
+		else:
+			_torch_latched = false
+		if Input.is_joy_button_pressed(0, JOY_BUTTON_A):
+			if not _use_latched:
+				_use_latched = true
+				_use()
+		else:
+			_use_latched = false
+	# head bob
+	if moving and not hiding:
+		bob_t += delta * 9.0
+		cam.position.y = lerpf(cam.position.y, 1.62 + sin(bob_t) * 0.035, 0.5)
+	cam.position.y = lerpf(cam.position.y, 1.62, clampf(delta * 4.0, 0.0, 1.0))
+	# wardrobe animation
+	if hiding and not hide_spot.is_empty():
+		var dl: Node3D = hide_spot[1]
+		var dr: Node3D = hide_spot[2]
+		hide_anim = min(1.0, hide_anim + delta * 2.2)
+		if hide_anim < 0.55:
+			var k: float = hide_anim / 0.55
+			dl.rotation.y = lerpf(-1.9, 0.0, k)
+			dr.rotation.y = lerpf(1.9, 0.0, k)
+			cam.position.y = 1.62 + sin(k * PI) * 0.06
+		else:
+			dl.rotation.y = 0.0
+			dr.rotation.y = 0.0
+			cam.position.y = 1.45
+	# prompts
+	if msg_t <= 0.0:
+		var p := ""
+		if hiding:
+			p = "E — leave the wardrobe"
+		elif not has_key and key_node != null and Vector2(key_node.position.x - player.position.x, key_node.position.z - player.position.z).length() < 2.0:
+			p = "E — take the key"
+		elif has_key and Vector2(door_node.position.x - player.position.x, door_node.position.z - player.position.z).length() < 2.4:
+			p = "E — unlock the front door"
+		elif _nearest_spot() >= 0:
+			p = "E — hide in the wardrobe"
+		msg_label.text = p
 	# wings
-	for wp in wing_pivots:
-		var pv: Node3D = wp[0]
-		var s: int = wp[1]
-		pv.rotation.y = float(s) * (0.45 + sin(t * 6.0) * 0.55)
-	_moth_ai(delta)
+	moth_t += delta
+	if not rig.is_empty():
+		var flap: float = 0.25 + sin(moth_t * 9.0) * 0.55
+		var flap2: float = 0.2 + sin(moth_t * 9.0 - 0.7) * 0.45
+		(rig[0] as Node3D).rotation.z = -flap
+		(rig[1] as Node3D).rotation.z = flap
+		(rig[2] as Node3D).rotation.z = -flap2
+		(rig[3] as Node3D).rotation.z = flap2
+		(rig[4] as Node3D).rotation.y = sin(moth_t * 1.3) * 0.18
+		(rig[5] as Node3D).rotation.x = sin(moth_t * 2.1) * 0.18
+		(rig[6] as Node3D).rotation.x = sin(moth_t *2.1 + 0.6) * 0.18
+		(rig[7] as Node3D).position.y = sin(moth_t * 2.4) * 0.06
+	_ai(delta, moving, want_sprint)
+	# heartbeat
+	var d: float = player.global_position.distance_to(moth.position)
+	heart.volume_db = lerpf(-40.0, -8.0, clampf(1.0 - d / 14.0, 0.0, 1.0))
+	# door escape
+	if door_open and Vector2(door_node.position.x - player.position.x, door_node.position.z - player.position.z).length() < 1.8:
+		_end_game(true)
 
-var _x_latched := false
-var _a_latched := false
-
-func _moth_ai(delta: float) -> void:
-	var target := player.global_position + Vector3(0, 1.3, 0)
-	var to_p := target - moth.position
-	var dist := to_p.length()
-	if dist < 0.01:
-		return
-	var fwd := -cam.global_transform.basis.z
-	var to_moth := (moth.position - cam.global_position).normalized()
-	if torch_on and dist > 2.5 and dist < 18.0 and fwd.dot(to_moth) > 0.86:
-		flee_t = 3.0
+func _ai(delta: float, moving: bool, sprinting: bool) -> void:
+	var ppos: Vector3 = player.global_position + Vector3(0, 1.3, 0)
+	var mpos: Vector3 = moth.position
+	var to_p: Vector3 = ppos - mpos
+	var dist: float = to_p.length()
+	var sees := false
+	if not hiding:
+		if dist < 26.0 and _los(mpos, ppos):
+			var noise_r: float = 2.5 if crouching else (10.0 if sprinting else 6.0)
+			var lit: bool = torch_on and dist < 14.0
+			if dist < noise_r or lit:
+				sees = true
+	else:
+		if hide_known:
+			sees = true
+	if sees:
+		if mstate != "chase":
+			mstate = "chase"
+		last_seen = ppos
+		lost_t = 0.0
 	if flee_t > 0.0:
 		flee_t -= delta
-		moth_state = "flee"
-		moth.position -= to_p.normalized() * 3.2 * delta
-		glow_light.light_energy = 0.5
-	elif dist < 16.0 and dist > 1.4:
-		moth_state = "chase"
-		var spd := 2.6 if dist > 5.0 else 3.3
-		moth.position += to_p.normalized() * spd * delta
-		glow_light.light_energy = 1.3 + sin(t * 5.0) * 0.3
+		mstate = "flee"
+		moth.position -= to_p.normalized() * 3.0 * delta
+		glow.light_energy = 0.5
+		return
+	var fwd: Vector3 = -cam.global_transform.basis.z
+	if torch_on and not hiding and dist > 2.5 and dist < 18.0 and fwd.dot((mpos - cam.global_position).normalized()) > 0.9:
+		flee_t = 2.2
+	var speed := 1.5
+	if mstate == "chase":
+		if hiding and hide_known:
+			speed = 2.6
+		else:
+			speed = 2.9
+		var tgt: Vector3 = last_seen if not (hiding and hide_known) else hide_spot[0].position + Vector3(0, 1.3, 0)
+		var dir: Vector3 = tgt - moth.position
+		if dir.length() > 0.35:
+			moth.position += dir.normalized() * speed * delta
+		if not sees:
+			lost_t += delta
+			if lost_t > 2.2:
+				mstate = "search"
+				search_t = 6.0
+		elif mstate == "search":
+		speed = 1.9
+		var dir2: Vector3 = last_seen - moth.position
+		if dir2.length() > 0.4:
+			moth.position += dir2.normalized() * speed * delta
+		search_t -= delta
+		if search_t <= 0.0:
+			mstate = "patrol"
+		if sees:
+			mstate = "chase"
 	else:
-		moth_state = "idle"
-		moth.position.y += sin(t * 1.7) * 0.002
-		moth.position.x += cos(t * 0.4) * 0.35 * delta
-		moth.position.z += sin(t * 0.3) * 0.35 * delta
-		glow_light.light_energy = 0.8
-	if dist < 1.9 and hit_cd <= 0.0 and flee_t <= 0.0:
+		mstate = "patrol"
+		if waypoints.size() > 0:
+			var wpt: Vector3 = waypoints[wpi]
+			var dir3: Vector3 = wpt - moth.position
+			if dir3.length() < 0.8:
+				wpi = (wpi + 1) % waypoints.size()
+			else:
+				moth.position += dir3.normalized() * 1.5 * delta
+		glow.light_energy = 0.8
+	# attack
+	if not hiding and dist < 1.9 and hit_cd <= 0.0:
 		hit_cd = 2.2
 		_damage(25.0, moth.position)
-		hurt_t = 0.45
-		_say("She touched you!")
+	elif hiding and hide_known and hide_anim >= 1.0 and Vector2(hide_spot[0].position.x - moth.position.x, hide_spot[0].position.z - moth.position.z).length() < 1.6 and hit_cd <= 0.0:
+		hit_cd = 2.4
+		_damage(35.0, moth.position)
+		_hide_exit()
+		_say("She pulled you out!")
 	if hit_cd > 0.0:
 		hit_cd -= delta
-	moth.look_at(target, Vector3.UP)
-	# exit check
-	if exit_open and player.position.distance_to(exit_pos) < 2.2:
-		_end_game(true)
+	if moth.position.distance_to(ppos) > 0.05:
+		moth.look_at(ppos, Vector3.UP)
 
 func _physics_process(delta: float) -> void:
 	if state != "playing":
+		return
+	player.rotation.y = yaw
+	cam.rotation.x = pitch
+	if hiding:
+		vel.x = 0.0
+		vel.z = 0.0
+		if not player.is_on_floor():
+			vel.y -= 9.8 * delta
+		else:
+			vel.y = 0.0
+		player.velocity = vel
+		player.move_and_slide()
 		return
 	var ix := 0.0
 	var iz := 0.0
@@ -726,14 +1102,12 @@ func _physics_process(delta: float) -> void:
 		iz += ly
 	ix += touch_joy.x
 	iz += touch_joy.y
-	player.rotation.y = yaw
-	cam.rotation.x = pitch
 	var dir := player.transform.basis * Vector3(ix, 0, iz)
-	dir.y = 0
+	dir.y = 0.0
 	if dir.length() > 1.0:
 		dir = dir.normalized()
 	var spd := SPEED
-	var want_sprint := sprinting or Input.is_key_pressed(KEY_SHIFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK)
+	var want_sprint := sprint_tog or Input.is_key_pressed(KEY_SHIFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK)
 	if crouching:
 		spd = CROUCH_SPEED
 	elif want_sprint and stamina > 1.0:
