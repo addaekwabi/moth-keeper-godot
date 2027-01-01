@@ -1,5 +1,5 @@
---- /tmp/repo_main.gd	2027-01-01 16:12:06.754924756 +0000
-+++ main.gd	2027-01-01 16:12:00.404954813 +0000
+--- a/scripts/main.gd
++++ b/scripts/main.gd
 @@ -75,6 +75,7 @@
  var _use_latched := false
  var _torch_latched := false
