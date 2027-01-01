@@ -17,13 +17,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply pending source patch
         run: |
-          curl -fsSL -o patch33.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch33.zip" && unzip -o -q patch33.zip scripts.patch || true
+          curl -fsSL -o patch34.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch34.zip" && unzip -o -q patch34.zip scripts.patch || true
           if [ -f scripts.patch ]; then
             patch -p1 --forward < scripts.patch || true
             rm -f scripts.patch
             sha256sum scripts/main.gd scripts/arms.gd
-            echo "daecf419d93bc3b1875887c5fd754e40ef63702432a1e0ae2fcf1514c3f40a3c  scripts/main.gd" | sha256sum -c -
-            echo "8e010cd64d6683d3a327053243414d4c3129f3e752907d40f58e7d895d4a9f00  scripts/arms.gd" | sha256sum -c -
+            echo "a884f8d24931ba2dc585de497021cf22dde0693728577bc60b34f15f81840735  scripts/main.gd" | sha256sum -c -
+            echo "abc292bd5de83fbe32c9fb82bb013b9d8a9bf6507e5247745c99cc578ec68767  scripts/arms.gd" | sha256sum -c -
             git add -A
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Apply source patch [skip ci]" || true
             git push || true
@@ -36,6 +36,8 @@ jobs:
           unzip -o -q assets.zip
           curl -fsSL -o phtex.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/phtex.zip"
           unzip -o -q phtex.zip
+          curl -fsSL -o mothsharp.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/mothsharp.zip"
+          unzip -o -q mothsharp.zip
           curl -fsSL -o bite.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/bite.zip"
           unzip -o -q bite.zip
           curl -fsSL -o arms.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/arms.zip"
