@@ -22,8 +22,10 @@ jobs:
           unzip -o -q models.zip
           curl -fsSL -o audio2.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/audio2.zip"
           unzip -o -q audio2.zip
-          ls Models/Kenney/models | head -5
-          ls -la assets/aud assets/tex assets/arms
+          curl -fsSL -o wolf.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/wolf.zip"
+          unzip -o -q wolf.zip
+          ls Models/Kenney/models | head -3
+          ls -la assets/aud assets/tex assets/arms assets/wolf
       - name: Debug keystore
         run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - name: Import assets
