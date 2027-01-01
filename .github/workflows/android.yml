@@ -16,7 +16,7 @@ jobs:
             patch -p1 --forward < scripts.patch || true
             rm -f scripts.patch
             sha256sum scripts/main.gd scripts/arms.gd
-            echo "26852ab94c701b2fdb5a343cbf59c5ee32ba4cf079eec3e3b369f6884bc8920f  scripts/main.gd" | sha256sum -c -
+            echo "a6df92a3e496a3a86e50a8597f4ca0891c2d106888339a9a21dcab4f6fcb398b  scripts/main.gd" | sha256sum -c -
             echo "21902556d229892abe1d2efcad001da1211f5b1ea8b289b2537d48a602aeec52  scripts/arms.gd" | sha256sum -c -
             git add -A
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Apply source patch [skip ci]" || true
@@ -58,6 +58,14 @@ jobs:
           if grep -q "Failed loading resource: res://assets/aud/wolf_u.mp3" smoke.log; then echo "bite audio still fails to load"; exit 1; fi
           if ! grep -q "SMOKE_OK" smoke.log; then echo "smoke run did not finish all five chapters"; exit 1; fi
           echo "smoke: all five chapters passed"
+      - name: Render screenshots (software GL)
+        continue-on-error: true
+        run: |
+          mkdir -p shots && chmod 777 shots
+          docker run --rm -v "$PWD":/project -w /project -e LIBGL_ALWAYS_SOFTWARE=1 barichello/godot-ci:4.3 bash -c "apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 >/dev/null 2>&1; timeout 420 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-driver opengl3 --path . --resolution 1280x720 -- --shot" > shots.log 2>&1 || true
+          grep -E "MK_SHOT|SCRIPT ERROR|Failed|error" shots.log | head -40 || true
+          tail -15 shots.log || true
+          ls -la shots || true
       - name: Export APK
         run: |
           mkdir -p build
@@ -68,5 +76,6 @@ jobs:
         run: |
           gh release view apk-latest >/dev/null 2>&1 || gh release create apk-latest --title "Moth Keeper (Godot) APK" --latest --notes "APK build"
           gh release upload apk-latest build/moth-keeper.apk --clobber
+          for f in shots/*.png; do if [ -f "$f" ]; then gh release upload apk-latest "$f" --clobber; fi; done
         env:
           GH_TOKEN: ${{ github.token }}
