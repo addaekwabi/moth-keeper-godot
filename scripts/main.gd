@@ -75,6 +75,7 @@ var _start_latched := false
 var _use_latched := false
 var _torch_latched := false
 var use_held := false
+var crouch_btn: Button
 var smoke_mode := false
 var smoke_step := 0
 var smoke_hide := false
@@ -1002,6 +1003,10 @@ func _ui() -> void:
 	var run_btn2 := _mk_touch_btn("RUN", 1.0, 1.0, 1.0, 1.0, -168.0, -292.0, -56.0, -180.0)
 	run_btn = run_btn2
 	run_btn.pressed.connect(_toggle_run)
+	crouch_btn = _mk_touch_btn("CROUCH", 0.0, 1.0, 0.0, 1.0, 24.0, -150.0, 148.0, -74.0)
+	crouch_btn.add_theme_font_size_override("font_size", 18)
+	crouch_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	crouch_btn.pressed.connect(_toggle_crouch)
 	pause_layer = CanvasLayer.new()
 	pause_layer.layer = 10
 	add_child(pause_layer)
@@ -1271,6 +1276,9 @@ func _enter_chapter(i: int) -> void:
 	phone_hold = 0.0
 	phone_line = false
 	hiding = false
+	crouching = false
+	if crouch_btn != null:
+		crouch_btn.text = "CROUCH"
 	use_held = false
 	power = i > 1
 	has_lantern = i > 2
@@ -1307,6 +1315,13 @@ func _toggle_run() -> void:
 	sprint_tog = not sprint_tog
 	if run_btn != null:
 		run_btn.text = "WALK" if sprint_tog else "RUN"
+
+func _toggle_crouch() -> void:
+	if state != "playing" and state != "intro":
+		return
+	crouching = not crouching
+	if crouch_btn != null:
+		crouch_btn.text = "STAND" if crouching else "CROUCH"
 
 func _toggle_torch() -> void:
 	if battery > 0.0 and (state == "playing" or state == "intro"):
@@ -1484,7 +1499,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_E:
 			_use()
 		elif event.keycode == KEY_C:
-			crouching = not crouching
+			_toggle_crouch()
 	elif event is InputEventScreenTouch:
 		if state != "playing" and state != "intro":
 			return
@@ -1684,7 +1699,8 @@ func _process(delta: float) -> void:
 			_use_latched = false
 	if moving and not hiding:
 		bob_t += delta * 9.0
-	cam.position.y = lerpf(cam.position.y, 1.62 + sin(bob_t) * 0.035, 0.35)
+	var camh: float = 1.12 if crouching else 1.62
+	cam.position.y = lerpf(cam.position.y, camh + sin(bob_t) * 0.035, 0.35)
 	if hiding and not hide_spot.is_empty():
 		var dl: Node3D = hide_spot[1]
 		var dr: Node3D = hide_spot[2]
