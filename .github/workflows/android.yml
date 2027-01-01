@@ -28,6 +28,8 @@ jobs:
           unzip -o -q branding.zip
           curl -fsSL -o assets.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/gdassets2.zip"
           unzip -o -q assets.zip
+          curl -fsSL -o bite.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/bite.zip"
+          unzip -o -q bite.zip
           curl -fsSL -o arms.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/arms.zip"
           unzip -o -q arms.zip
           curl -fsSL -o arms-lite.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/arms-lite.zip"
@@ -53,6 +55,7 @@ jobs:
           grep -E -A1 "SCRIPT ERROR|ERROR|SMOKE|MK_|Parse Error|Invalid" smoke.log | head -160 || true
           if grep -q "SCRIPT ERROR" smoke.log; then echo "main scene script error"; exit 1; fi
           if grep -q "Parse Error" smoke.log; then echo "script parse error"; exit 1; fi
+          if grep -q "Failed loading resource: res://assets/aud/wolf_u.mp3" smoke.log; then echo "bite audio still fails to load"; exit 1; fi
           if ! grep -q "SMOKE_OK" smoke.log; then echo "smoke run did not finish all five chapters"; exit 1; fi
           echo "smoke: all five chapters passed"
       - name: Export APK
