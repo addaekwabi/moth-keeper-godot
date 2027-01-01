@@ -65,6 +65,19 @@ var flee_t := 0.0
 var hit_cd := 0.0
 var hurt_t := 0.0
 var msg_t := 0.0
+var flare_have := false
+var flare_spent := false
+var flare_stag := 0.0
+var flare_flash := 0.0
+var flare_btn: Button
+var flare_pick: Node3D
+var flare_light: OmniLight3D
+var flare_model: Node3D
+var flare_ember: MeshInstance3D
+var card_layer: CanvasLayer
+var card_title: Label
+var card_sub: Label
+var q_hold := false
 var lamps: Array = []
 var waypoints: Array = []
 var wpi := 0
@@ -202,6 +215,14 @@ func _shot_run() -> void:
 	player.rotation.y = 0.0
 	await _shot_wait(24)
 	await _shot_save("exterior")
+	hud.visible = false
+	card_title.text = "CHAPTER 1"
+	card_sub.text = "THE LIBRARY"
+	card_layer.modulate = Color(1, 1, 1, 1)
+	await _shot_wait(2)
+	await _shot_save("chapter_card")
+	card_layer.modulate = Color(1, 1, 1, 0)
+	hud.visible = true
 	_auto_resume(0)
 	yaw = 0.0
 	pitch = 0.0
@@ -211,6 +232,31 @@ func _shot_run() -> void:
 		moth.position = Vector3(0.2, 1.95, 2.0)
 	await _shot_wait(16)
 	await _shot_save("library")
+	flare_have = true
+	flare_spent = false
+	if flare_model != null:
+		flare_model.visible = true
+	if flare_btn != null:
+		flare_btn.visible = true
+		flare_btn.disabled = false
+		flare_btn.modulate = Color(1, 1, 1, 0.94)
+	msg_label.text = "FLARE GUN — one shot. Q or the flare button."
+	msg_t = 8.0
+	await _shot_wait(2)
+	await _shot_save("flare_ready")
+	flare_stag = 0.0
+	_fire_flare()
+	await _shot_wait(2)
+	await _shot_save("flare_flash")
+	flare_stag = 0.0
+	flare_flash = 0.0
+	if flare_light != null and is_instance_valid(flare_light):
+		flare_light.queue_free()
+		flare_light = null
+	if flare_ember != null:
+		flare_ember.visible = false
+	msg_t = 0.0
+	msg_label.text = ""
 	if spots.size() > 0:
 		var rt: Node3D = spots[0][0]
 		var dl: Node3D = spots[0][1]
@@ -339,6 +385,36 @@ func _shot_run() -> void:
 	pitch = 0.0
 	if sub_label != null:
 		sub_label.visible = true
+	player.position = Vector3(0.0, 0.3, 10.6)
+	yaw = 0.0
+	pitch = 0.06
+	player.rotation.y = 0.0
+	cam.fov = 56.0
+	if moth != null:
+		moth.position = Vector3(0.0, 1.72, 9.5)
+		moth.look_at(Vector3(0.0, 1.72, 10.6), Vector3.UP)
+	state = "paused"
+	if ar4 != null and "moth_static" in ar4 and ar4.moth_static != null and "moth_meshes" in ar4 and ar4.moth_meshes.has("reach"):
+		(ar4.moth_static as MeshInstance3D).mesh = ar4.moth_meshes["reach"]
+		(ar4.moth_static as MeshInstance3D).rotation = Vector3.ZERO
+		(ar4.moth_static as MeshInstance3D).position.y = 0.0
+	if torch != null:
+		torch.visible = false
+	var grab_arm := false
+	if ar4 != null and "inst" in ar4 and ar4.inst != null and ar4.inst.visible:
+		ar4.inst.visible = false
+		grab_arm = true
+	hud.visible = false
+	red.color = Color(0.6, 0.02, 0.08, 0.22)
+	await _shot_wait(4)
+	await _shot_save("cine_grab")
+	red.color = Color(0.6, 0.02, 0.08, 0.0)
+	cam.fov = 74.0
+	hud.visible = true
+	if grab_arm and ar4 != null:
+		ar4.inst.visible = true
+	if torch != null:
+		torch.visible = torch_on
 	_auto_resume(1)
 	player.position = Vector3(60.3, 0.3, 8.0)
 	yaw = 0.0
@@ -396,6 +472,21 @@ func _shot_run() -> void:
 	player.position = Vector3(240.0, 0.3, -1.2)
 	await _shot_wait(8)
 	await _shot_save("bathroom_window")
+	hud.visible = false
+	if torch != null:
+		torch.visible = false
+	var el2 := OmniLight3D.new()
+	el2.light_color = Color(0.72, 0.84, 1.0)
+	el2.light_energy = 3.4
+	el2.omni_range = 10.0
+	el2.position = Vector3(240.0, 1.7, -3.4)
+	add_child(el2)
+	await _shot_wait(3)
+	await _shot_save("cine_escape")
+	el2.queue_free()
+	hud.visible = true
+	if torch != null:
+		torch.visible = torch_on
 	_toggle_pause()
 	await _shot_wait(3)
 	await _shot_save("pause")
@@ -759,6 +850,29 @@ func _build_room(idx: int) -> void:
 	else:
 		_build_bath(ox)
 	_dress(idx, ox, w, d)
+	if idx == 2:
+		var fg := Node3D.new()
+		var fmat := StandardMaterial3D.new()
+		fmat.albedo_color = Color(0.78, 0.14, 0.08)
+		fmat.emission_enabled = true
+		fmat.emission = Color(0.8, 0.18, 0.08)
+		fmat.emission_energy_multiplier = 0.9
+		var fb := MeshInstance3D.new()
+		var fbm := BoxMesh.new()
+		fbm.size = Vector3(0.2, 0.06, 0.34)
+		fb.mesh = fbm
+		fb.material_override = fmat
+		fg.add_child(fb)
+		var fbl := MeshInstance3D.new()
+		var fblm := BoxMesh.new()
+		fblm.size = Vector3(0.06, 0.08, 0.12)
+		fbl.mesh = fblm
+		fbl.position = Vector3(0, 0.05, -0.19)
+		fbl.material_override = fmat
+		fg.add_child(fbl)
+		fg.position = Vector3(ox + 1.7, 0.32, 5.2)
+		add_child(fg)
+		flare_pick = fg
 	room_obj[idx] = r["obj"]
 	if idx < 4:
 		room_wps[idx].append(Vector3(ox, 1.6, r["doorz"] + 3.5))
@@ -1505,6 +1619,7 @@ func _player() -> void:
 	torch.shadow_enabled = true
 	cam.add_child(torch)
 	_hand_torch()
+	_flare_model()
 
 func _hand_torch() -> void:
 	var p := "res://assets/torch/flashlight.glb"
@@ -1553,6 +1668,105 @@ func _hand_torch() -> void:
 	fill.omni_attenuation = 1.2
 	cam.add_child(fill)
 	print("MK_TORCH_MODEL ok tris_scaled=" + str(s))
+
+func _flare_model() -> void:
+	var g := Node3D.new()
+	g.name = "flare_gun"
+	cam.add_child(g)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.16, 0.12, 0.1)
+	dark.roughness = 0.6
+	dark.metallic = 0.4
+	var red := StandardMaterial3D.new()
+	red.albedo_color = Color(0.62, 0.14, 0.08)
+	red.roughness = 0.55
+	red.emission_enabled = true
+	red.emission = Color(0.7, 0.16, 0.06)
+	red.emission_energy_multiplier = 0.35
+	var grip := MeshInstance3D.new()
+	var gm := BoxMesh.new()
+	gm.size = Vector3(0.032, 0.075, 0.03)
+	grip.mesh = gm
+	grip.material_override = dark
+	grip.position = Vector3(0.0, -0.035, 0.012)
+	grip.rotation_degrees = Vector3(-18, 0, 0)
+	g.add_child(grip)
+	var bar := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.024
+	bm.bottom_radius = 0.02
+	bm.height = 0.11
+	bar.mesh = bm
+	bar.material_override = red
+	bar.rotation_degrees = Vector3(-90, 0, 0)
+	bar.position = Vector3(0.0, 0.006, -0.05)
+	g.add_child(bar)
+	var ring := MeshInstance3D.new()
+	var rm := TorusMesh.new()
+	rm.inner_radius = 0.02
+	rm.outer_radius = 0.032
+	ring.mesh = rm
+	ring.material_override = dark
+	ring.rotation_degrees = Vector3(90, 0, 0)
+	ring.position = Vector3(0.0, 0.006, -0.105)
+	g.add_child(ring)
+	for m in [grip, bar, ring]:
+		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.position = Vector3(-0.135, -0.175, -0.36)
+	g.rotation_degrees = Vector3(4, 14, 8)
+	g.visible = false
+	flare_model = g
+	flare_ember = MeshInstance3D.new()
+	var em := SphereMesh.new()
+	em.radius = 0.05
+	em.height = 0.1
+	flare_ember.mesh = em
+	var emm := StandardMaterial3D.new()
+	emm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	emm.albedo_color = Color(1.0, 0.78, 0.42)
+	emm.emission_enabled = true
+	emm.emission = Color(1.0, 0.62, 0.25)
+	emm.emission_energy_multiplier = 6.0
+	flare_ember.material_override = emm
+	flare_ember.position = Vector3(-0.12, -0.16, -0.5)
+	flare_ember.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flare_ember.visible = false
+	cam.add_child(flare_ember)
+
+func _fire_flare() -> void:
+	if not flare_have or flare_spent or state != "playing":
+		return
+	flare_spent = true
+	flare_stag = 10.0
+	if flare_model != null:
+		flare_model.visible = false
+	if flare_btn != null:
+		flare_btn.modulate = Color(0.45, 0.45, 0.45, 0.35)
+		flare_btn.disabled = true
+	var fl := OmniLight3D.new()
+	fl.light_color = Color(1.0, 0.72, 0.38)
+	fl.light_energy = 16.0
+	fl.omni_range = 34.0
+	fl.omni_attenuation = 1.0
+	fl.position = cam.global_position + (-cam.global_transform.basis.z) * 1.4
+	add_child(fl)
+	flare_light = fl
+	flare_flash = 1.0
+	if flare_ember != null:
+		flare_ember.visible = true
+		flare_ember.scale = Vector3.ONE
+	msg_label.text = "FLARE FIRED — she is staggered for 10 seconds."
+	msg_t = 3.5
+
+func _show_card(t1: String, t2: String) -> void:
+	if card_title == null:
+		return
+	card_title.text = t1
+	card_sub.text = t2
+	var tw := create_tween()
+	tw.tween_property(card_layer, "modulate", Color(1, 1, 1, 1), 0.45)
+	tw.tween_interval(1.6)
+	tw.tween_property(card_layer, "modulate", Color(1, 1, 1, 0), 0.7)
 
 func _wing_tex(fore: bool) -> ImageTexture:
 	var n := 128
@@ -1957,6 +2171,30 @@ func _ui() -> void:
 	msg_label.add_theme_font_size_override("font_size", 20)
 	msg_label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.7))
 	hud.add_child(msg_label)
+	card_layer = CanvasLayer.new()
+	card_layer.layer = 12
+	add_child(card_layer)
+	card_title = Label.new()
+	card_title.set_anchors_preset(Control.PRESET_FULL_RECT)
+	card_title.offset_top = -60
+	card_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	card_title.add_theme_font_size_override("font_size", 54)
+	card_title.add_theme_color_override("font_color", Color(0.96, 0.9, 0.78))
+	card_title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	card_title.add_theme_constant_override("outline_size", 10)
+	card_layer.add_child(card_title)
+	card_sub = Label.new()
+	card_sub.set_anchors_preset(Control.PRESET_FULL_RECT)
+	card_sub.offset_top = 44
+	card_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card_sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	card_sub.add_theme_font_size_override("font_size", 24)
+	card_sub.add_theme_color_override("font_color", Color(0.82, 0.78, 0.68))
+	card_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	card_sub.add_theme_constant_override("outline_size", 6)
+	card_layer.add_child(card_sub)
+	card_layer.modulate = Color(1, 1, 1, 0)
 	red = ColorRect.new()
 	red.color = Color(0.6, 0.02, 0.08, 0.0)
 	red.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1988,6 +2226,10 @@ func _ui() -> void:
 	crouch_btn = _mk_icon_btn("ic_crouch", 0.0, 1.0, 0.0, 1.0, 22.0, -120.0, 118.0, -24.0, 52)
 	crouch_btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	crouch_btn.pressed.connect(_toggle_crouch)
+	flare_btn = _mk_icon_btn("ic_flare", 1.0, 1.0, 1.0, 1.0, -334.0, -136.0, -252.0, -54.0, 44)
+	flare_btn.visible = false
+	flare_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	flare_btn.pressed.connect(_fire_flare)
 	pause_layer = CanvasLayer.new()
 	pause_layer.layer = 10
 	add_child(pause_layer)
@@ -2488,6 +2730,7 @@ func _enter_chapter(i: int) -> void:
 		obj_label.text = "Climb out the window"
 		_say("Chapter 5 — The Bathroom. The window is the way out.")
 		_speak("k3")
+	_show_card("CHAPTER " + str(i + 1), ["THE LIBRARY", "THE CELLAR", "THE ATTIC", "THE KITCHEN", "THE BATHROOM"][i])
 	if smoke_mode or shot_mode:
 		state = "playing"
 	else:
@@ -2589,6 +2832,19 @@ func _use() -> void:
 		return
 	if hiding:
 		_hide_exit()
+		return
+	if flare_pick != null and is_instance_valid(flare_pick) and _near(flare_pick.position, 2.0):
+		flare_have = true
+		flare_pick.queue_free()
+		flare_pick = null
+		if flare_model != null:
+			flare_model.visible = true
+		if flare_btn != null:
+			flare_btn.visible = true
+			flare_btn.disabled = false
+			flare_btn.modulate = Color(1, 1, 1, 0.94)
+		msg_label.text = "FLARE GUN — one shot. Q or the flare button."
+		msg_t = 4.0
 		return
 	var o: String = room_obj[chapter]
 	if not obj_done:
@@ -2814,6 +3070,19 @@ func _smoke_tick() -> void:
 		return
 
 func _process(delta: float) -> void:
+	if flare_stag > 0.0:
+		flare_stag = maxf(0.0, flare_stag - delta)
+	if flare_flash > 0.0:
+		flare_flash = maxf(0.0, flare_flash - delta * 1.25)
+		if flare_light != null and is_instance_valid(flare_light):
+			flare_light.light_energy = 16.0 * flare_flash * flare_flash
+			if flare_flash <= 0.0:
+				flare_light.queue_free()
+				flare_light = null
+		if flare_ember != null:
+			flare_ember.visible = flare_flash > 0.02
+			var es: float = 1.0 + (1.0 - flare_flash) * 1.6
+			flare_ember.scale = Vector3(es, es, es)
 	if smoke_mode:
 		_smoke_tick()
 	if movie_mode:
@@ -3015,6 +3284,8 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 	var mpos: Vector3 = moth.position
 	var to_p: Vector3 = ppos - mpos
 	var dist: float = to_p.length()
+	if flare_stag > 0.0:
+		return
 	if has_lantern and dist < 5.5:
 		moth.position -= to_p.normalized() * 2.2 * delta
 		return
@@ -3111,6 +3382,12 @@ func _physics_process(delta: float) -> void:
 		ix += lx
 	if abs(ly) > 0.2:
 		iz += ly
+	if Input.is_key_pressed(KEY_Q):
+		if not q_hold:
+			q_hold = true
+			_fire_flare()
+	else:
+		q_hold = false
 	ix += touch_joy.x
 	iz += touch_joy.y
 	player.rotation.y = yaw
