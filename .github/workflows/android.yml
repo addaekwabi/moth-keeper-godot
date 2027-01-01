@@ -1,0 +1,27 @@
+name: android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Debug keystore
+        run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - name: Export APK
+        run: |
+          mkdir -p build
+          docker run --rm -v "$PWD":/project -w /project -e ANDROID_HOME=/opt/android-sdk -e ANDROID_SDK_ROOT=/opt/android-sdk -v "$ANDROID_HOME":/opt/android-sdk barichello/godot-ci:4.3 bash -c "ls ~/.local/share/godot/export_templates; godot --headless --path . --export-debug Android build/moth-keeper.apk"
+      - name: List output
+        run: ls -la build
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: Moth Keeper (Godot) APK
+          files: build/moth-keeper.apk
+          make_latest: true
