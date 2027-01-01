@@ -7,6 +7,9 @@ var voice: AudioStreamPlayer
 var prev_playing := false
 var textured := false
 var last_hp := 100.0
+var chapter := 0
+var voice_done := false
+const OX := 60.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -44,11 +47,16 @@ func _process(_delta: float) -> void:
 	var st := ""
 	if "state" in cur:
 		st = str(cur.state)
+	if st == "won" and chapter == 0:
+		_enter_cellar(cur)
+		st = "playing"
 	if st == "playing":
 		if not prev_playing:
 			_play(music)
 			_play(heart)
-			_play(voice)
+			if not voice_done:
+				voice_done = true
+				_play(voice)
 			prev_playing = true
 		if not textured:
 			textured = true
@@ -74,7 +82,7 @@ func _process(_delta: float) -> void:
 				_play(sfx)
 			last_hp = hpv
 	else:
-		if prev_playing:
+		if prev_playing and st != "paused":
 			prev_playing = false
 			music.stop()
 			heart.stop()
@@ -124,19 +132,19 @@ func _decorate(cur: Node) -> void:
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color(0.24, 0.15, 0.09)
 	_tex_material(wood)
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.05, 0.04, 0.05)
-	dark.roughness = 0.95
 	var spots := [
-		[Vector3(-12.9, 1.25, -7.0), Vector3(0.5, 2.5, 3.0)],
-		[Vector3(-12.9, 1.25, 3.0), Vector3(0.5, 2.5, 3.0)],
-		[Vector3(-12.9, 1.25, 10.2), Vector3(0.5, 2.5, 3.0)],
-		[Vector3(12.9, 1.25, -8.0), Vector3(0.5, 2.5, 3.0)],
-		[Vector3(12.9, 1.25, 6.5), Vector3(0.5, 2.5, 3.0)],
-		[Vector3(-4.0, 1.25, 13.2), Vector3(3.0, 2.5, 0.5)],
-		[Vector3(6.0, 1.25, 13.2), Vector3(3.0, 2.5, 0.5)],
-		[Vector3(0.0, 1.25, -13.2), Vector3(3.0, 2.5, 0.5)]
+		[Vector3(-12.9, 1.25, -7.0), Vector3(0.5, 2.5, 3.0), true],
+		[Vector3(-12.9, 1.25, 3.0), Vector3(0.5, 2.5, 3.0), true],
+		[Vector3(-12.9, 1.25, 10.2), Vector3(0.5, 2.5, 3.0), true],
+		[Vector3(12.9, 1.25, -8.0), Vector3(0.5, 2.5, 3.0), false],
+		[Vector3(12.9, 1.25, 6.5), Vector3(0.5, 2.5, 3.0), false],
+		[Vector3(-4.0, 1.25, 13.2), Vector3(3.0, 2.5, 0.5), false],
+		[Vector3(6.0, 1.25, 13.2), Vector3(3.0, 2.5, 0.5), false],
+		[Vector3(0.0, 1.25, -13.2), Vector3(3.0, 2.5, 0.5), false]
 	]
+	_make_shelves(cur, spots, wood)
+
+func _make_shelves(cur: Node, spots: Array, wood: Material) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	for sp in spots:
@@ -153,8 +161,7 @@ func _decorate(cur: Node) -> void:
 		var along_z := size.z > size.x
 		for row in range(4):
 			var y := -0.95 + row * 0.62
-			var count := 14
-			for i in range(count):
+			for i in range(14):
 				if rng.randf() < 0.2:
 					continue
 				var b := MeshInstance3D.new()
@@ -174,3 +181,130 @@ func _decorate(cur: Node) -> void:
 				m.roughness = 0.85
 				b.material_override = m
 				holder.add_child(b)
+
+func _solid(parent: Node, size: Vector3, pos: Vector3, m: Material) -> void:
+	var sb := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	sb.add_child(cs)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = m
+	sb.add_child(mi)
+	sb.position = pos
+	parent.add_child(sb)
+
+func _enter_cellar(cur: Node) -> void:
+	chapter = 1
+	var holder := Node3D.new()
+	holder.name = "Cellar"
+	cur.add_child(holder)
+	var floor_m := StandardMaterial3D.new()
+	floor_m.albedo_color = Color(0.2, 0.2, 0.22)
+	floor_m.roughness = 0.6
+	var tile := _ld("res://assets/tex/tile_c.jpg")
+	var tilen := _ld("res://assets/tex/tile_n.jpg")
+	if tile != null:
+		floor_m.albedo_texture = tile
+		floor_m.uv1_scale = Vector3(6, 6, 6)
+	if tilen != null:
+		floor_m.normal_enabled = true
+		floor_m.normal_texture = tilen
+	floor_m.normal_scale = 1.2
+	var wall_m := StandardMaterial3D.new()
+	wall_m.albedo_color = Color(0.3, 0.29, 0.27)
+	wall_m.roughness = 0.98
+	var wc := _ld("res://assets/tex/wall_c.jpg")
+	var wn := _ld("res://assets/tex/wall_n.jpg")
+	if wc != null:
+		wall_m.albedo_texture = wc
+		wall_m.uv1_scale = Vector3(6, 3, 6)
+		wall_m.albedo_color = Color(0.55, 0.53, 0.5)
+	if wn != null:
+		wall_m.normal_enabled = true
+		wall_m.normal_texture = wn
+		wall_m.normal_scale = 1.6
+	var pillar_m := StandardMaterial3D.new()
+	pillar_m.albedo_color = Color(0.3, 0.27, 0.24)
+	pillar_m.roughness = 0.95
+	if wc != null:
+		pillar_m.albedo_texture = wc
+		pillar_m.uv1_scale = Vector3(2, 3, 2)
+	_solid(holder, Vector3(20, 0.3, 20), Vector3(OX, -0.15, 0), floor_m)
+	_solid(holder, Vector3(20, 0.3, 20), Vector3(OX, 3.95, 0), wall_m)
+	_solid(holder, Vector3(20, 4.1, 0.4), Vector3(OX, 1.9, -10), wall_m)
+	_solid(holder, Vector3(20, 4.1, 0.4), Vector3(OX, 1.9, 10), wall_m)
+	_solid(holder, Vector3(0.4, 4.1, 20), Vector3(OX - 10, 1.9, 0), wall_m)
+	_solid(holder, Vector3(0.4, 4.1, 20), Vector3(OX + 10, 1.9, 0), wall_m)
+	for pp in [Vector3(OX - 4, 1.8, 4), Vector3(OX + 4, 1.8, 4), Vector3(OX - 4, 1.8, -4), Vector3(OX + 4, 1.8, -4), Vector3(OX, 1.8, 0)]:
+		_solid(holder, Vector3(1.3, 3.6, 1.3), pp, pillar_m)
+	for lp in [Vector3(OX - 6, 2.9, 5), Vector3(OX + 6, 2.9, -5)]:
+		var ol := OmniLight3D.new()
+		ol.position = lp
+		ol.light_color = Color(1.0, 0.62, 0.35)
+		ol.light_energy = 1.5
+		ol.omni_range = 9.0
+		ol.omni_attenuation = 1.6
+		ol.shadow_enabled = true
+		holder.add_child(ol)
+	var book_m := StandardMaterial3D.new()
+	book_m.albedo_color = Color(0.7, 0.5, 0.25)
+	book_m.emission_enabled = true
+	book_m.emission = Color(1.0, 0.7, 0.3)
+	book_m.emission_energy_multiplier = 2.2
+	var bspots := [Vector3(OX + 7, 0.9, -7), Vector3(OX - 7, 0.9, 6), Vector3(OX + 7, 0.9, 7)]
+	var arr = cur.book_nodes
+	for bs in bspots:
+		var bh := Node3D.new()
+		bh.position = bs
+		cur.add_child(bh)
+		var bm2 := MeshInstance3D.new()
+		var bx := BoxMesh.new()
+		bx.size = Vector3(0.28, 0.36, 0.08)
+		bm2.mesh = bx
+		bm2.material_override = book_m
+		bh.add_child(bm2)
+		var gl := OmniLight3D.new()
+		gl.light_color = Color(1.0, 0.7, 0.35)
+		gl.light_energy = 1.4
+		gl.omni_range = 3.2
+		bh.add_child(gl)
+		arr.append(bh)
+	# new exit door
+	var door := MeshInstance3D.new()
+	var dm := BoxMesh.new()
+	dm.size = Vector3(2.2, 3.2, 0.25)
+	door.mesh = dm
+	var em := cur.exit_mat
+	em.emission_energy_multiplier = 0.0
+	door.material_override = em
+	door.position = Vector3(OX, 1.6, -9.6)
+	cur.add_child(door)
+	var el = cur.exit_light
+	el.position = Vector3(OX, 2.2, -8.8)
+	el.light_energy = 0.4
+	cur.exit_pos = Vector3(OX, 0.0, -9.6)
+	cur.books = 0
+	cur.books_needed = 3
+	cur.exit_open = false
+	cur.hp = 100.0
+	cur.battery = min(100.0, float(cur.battery) + 50.0)
+	cur.torch_on = true
+	cur.torch.visible = true
+	cur.hit_cd = 0.0
+	cur.flee_t = 0.0
+	cur.player.position = Vector3(OX, 0.3, 8.5)
+	cur.yaw = 0.0
+	cur.pitch = 0.0
+	cur.vel = Vector3.ZERO
+	cur.moth.position = Vector3(OX - 6, 2.2, -6)
+	cur.state = "playing"
+	cur.end_layer.get_meta("dim").visible = false
+	cur._update_obj()
+	cur._say("Chapter 2 — The Cellar. Find the last three books.")
+	if not OS.has_feature("mobile"):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
