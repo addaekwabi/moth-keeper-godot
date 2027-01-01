@@ -350,15 +350,15 @@ func _shot_run() -> void:
 		moth.rotation.y += 1.15
 		await _shot_wait(3)
 		await _shot_save("moth_side")
-	player.position = Vector3(1000.0, 0.3, 12.4)
+	player.position = Vector3(1000.0, 0.3, 12.2)
 	yaw = 0.0
-	pitch = -0.02
+	pitch = -0.145
 	player.rotation.y = 0.0
 	cam.fov = 26.0
-	cam.rotation.x = -0.02
+	cam.rotation.x = -0.145
 	if moth != null:
 		moth.position = Vector3(1000.0, 1.8, 6.5)
-		moth.look_at(Vector3(1000.0, 1.8, 12.4), Vector3.UP)
+		moth.look_at(Vector3(1000.0, 1.8, 12.2), Vector3.UP)
 	state = "paused"
 	var ar4 = get_node_or_null("/root/Arms")
 	if ar4 != null and not ("moth_bill_on" in ar4 and ar4.moth_bill_on) and "moth_static" in ar4 and ar4.moth_static != null and "moth_meshes" in ar4 and ar4.moth_meshes.has("rest"):

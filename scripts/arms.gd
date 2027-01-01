@@ -23,6 +23,8 @@ var mskel: Skeleton3D
 var mobj: Node3D
 var moth_static: MeshInstance3D
 var moth_bill_on := false
+var moth_bill: MeshInstance3D
+var moth_bill_base_y := 0.0
 var moth_mscale := 1.0
 var moth_meshes := {}
 var moth_pose_cur := ""
@@ -407,8 +409,8 @@ func _upgrade_moth(cur: Node) -> void:
 		_build_moth_poses(src_mi)
 		if ResourceLoader.exists("res://assets/tex/moth_blender.jpg"):
 			moth_bill_on = true
-			st.mesh = null
-			st.transform = Transform3D(Basis.IDENTITY, Vector3(box.get_center().x, box.position.y + (2.15 / s) * 0.5, box.get_center().z))
+			st.visible = false
+			var bxf := Transform3D(Basis.IDENTITY, Vector3(box.get_center().x, box.position.y + (2.15 / s) * 0.5, box.get_center().z))
 			var quad := QuadMesh.new()
 			quad.size = Vector2(1.66 / s, 2.12 / s)
 			var bsh := Shader.new()
@@ -437,7 +439,10 @@ void fragment() {
 			bill.material_override = bm
 			bill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			bill.extra_cull_margin = 4.0
-			st.add_child(bill)
+			bill.transform = bxf
+			mobj.add_child(bill)
+			moth_bill = bill
+			moth_bill_base_y = bxf.origin.y
 			print("MK_MOTH_BILL on")
 		elif moth_meshes.has("idle"):
 			st.mesh = moth_meshes["idle"]
@@ -584,7 +589,10 @@ func _anim_moth(cur: Node, delta: float) -> void:
 	if not moth_bill_on and want_pose != moth_pose_cur and moth_meshes.has(want_pose) and moth_static != null and is_instance_valid(moth_static):
 		moth_static.mesh = moth_meshes[want_pose]
 		moth_pose_cur = want_pose
-	if moth_static != null and is_instance_valid(moth_static):
+	if moth_bill_on and moth_bill != null and is_instance_valid(moth_bill):
+		moth_bill.rotation = Vector3(lean, 0.0, sway)
+		moth_bill.position.y = moth_bill_base_y + bob
+	elif moth_static != null and is_instance_valid(moth_static):
 		moth_static.rotation = Vector3(lean, 0.0, sway)
 		moth_static.position.y = bob
 
