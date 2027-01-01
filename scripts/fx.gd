@@ -9,6 +9,9 @@ var textured := false
 var last_hp := 100.0
 var chapter := 0
 var voice_done := false
+var moth_done := false
+var moth_t := 0.0
+var rig: Array = []
 const OX := 60.0
 
 func _ready() -> void:
@@ -40,7 +43,7 @@ func _ld(path: String) -> Texture2D:
 			return t
 	return null
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	var cur := get_tree().current_scene
 	if cur == null:
 		return
@@ -62,6 +65,10 @@ func _process(_delta: float) -> void:
 			textured = true
 			_walk(cur)
 			_decorate(cur)
+		if not moth_done:
+			moth_done = true
+			_upgrade_moth(cur)
+		_animate_moth(delta)
 		var ppos := Vector3.ZERO
 		var mpos := Vector3.ZERO
 		var ok := false
@@ -88,6 +95,237 @@ func _process(_delta: float) -> void:
 			heart.stop()
 		if "hp" in cur:
 			last_hp = float(cur.hp)
+
+func _animate_moth(delta: float) -> void:
+	if rig.is_empty():
+		return
+	moth_t += delta
+	var rf = rig[0]
+	var lf = rig[1]
+	var rh = rig[2]
+	var lh = rig[3]
+	var head = rig[4]
+	var al = rig[5]
+	var ar = rig[6]
+	var root = rig[7]
+	if not is_instance_valid(rf):
+		return
+	var t := moth_t
+	var flap: float = 0.25 + sin(t * 9.0) * 0.55
+	var flap2: float = 0.2 + sin(t * 9.0 - 0.7) * 0.45
+	(rf as Node3D).rotation.z = -flap
+	(lf as Node3D).rotation.z = flap
+	(rh as Node3D).rotation.z = -flap2
+	(lh as Node3D).rotation.z = flap2
+	(head as Node3D).rotation.y = sin(t * 1.3) * 0.18
+	(al as Node3D).rotation.x = sin(t * 2.1) * 0.18
+	(ar as Node3D).rotation.x = sin(t * 2.1 + 0.6) * 0.18
+	(root as Node3D).position.y = sin(t * 2.4) * 0.06
+
+func _wing_tex(fore: bool) -> ImageTexture:
+	var n := 128
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for py in range(n):
+		for px in range(n):
+			var x: float = float(px) / float(n)
+			var y: float = 1.0 - float(py) / float(n)
+			var d := 9.0
+			if fore:
+				var cx: float = 0.45
+				var cy: float = 0.42 + 0.2 * x
+				d = sqrt(pow((x - cx) / 0.56, 2.0) + pow((y - cy) / 0.5, 2.0))
+			else:
+				var cx2: float = 0.42
+				var cy2: float = 0.3 - 0.15 * x
+				d = sqrt(pow((x - cx2) / 0.46, 2.0) + pow((y - cy2) / 0.46, 2.0))
+			if d >= 1.0 or x < 0.03:
+				img.set_pixel(px, py, Color(0, 0, 0, 0))
+				continue
+			var r := 0.88
+			var g := 0.82
+			var b := 0.68
+			var h: float = abs(sin(x * 91.7 + y * 173.3) * 43758.5)
+			h = h - floor(h)
+			var sp := (h - 0.5) * 0.1
+			r += sp
+			g += sp
+			b += sp
+			var ang: float = atan2(y - 0.08, x + 0.05)
+			var vein: float = abs(sin(ang * 7.5))
+			if vein < 0.14 and x > 0.12:
+				r = lerpf(r, 0.33, 0.8)
+				g = lerpf(g, 0.25, 0.8)
+				b = lerpf(b, 0.18, 0.8)
+			if d > 0.78:
+				var k: float = (d - 0.78) / 0.22
+				r = lerpf(r, 0.24, k * 0.85)
+				g = lerpf(g, 0.17, k * 0.85)
+				b = lerpf(b, 0.12, k * 0.85)
+			if fore:
+				var ed: float = sqrt(pow(x - 0.68, 2.0) + pow(y - 0.52, 2.0))
+				if ed < 0.13:
+					if ed < 0.05:
+						r = 0.07
+						g = 0.05
+						b = 0.06
+					else:
+						r = 0.95
+						g = 0.55
+						b = 0.16
+			var a: float = clampf((1.0 - d) * 12.0, 0.0, 1.0)
+			img.set_pixel(px, py, Color(clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0), a))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+func _upgrade_moth(cur: Node) -> void:
+	if not ("moth" in cur):
+		return
+	var mo = cur.moth
+	if mo == null:
+		return
+	for c in mo.get_children():
+		c.queue_free()
+	if "wing_pivots" in cur:
+		cur.wing_pivots.clear()
+	var root := Node3D.new()
+	root.name = "Rig"
+	(mo as Node3D).add_child(root)
+	var fur := StandardMaterial3D.new()
+	fur.albedo_color = Color(0.62, 0.55, 0.44)
+	fur.roughness = 0.95
+	fur.emission_enabled = true
+	fur.emission = Color(0.35, 0.3, 0.22)
+	fur.emission_energy_multiplier = 0.4
+	var body := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.13
+	cap.height = 1.0
+	body.mesh = cap
+	body.material_override = fur
+	body.rotation_degrees = Vector3(-90, 0, 0)
+	body.position = Vector3(0, 0.1, 0.1)
+	root.add_child(body)
+	var thorax := MeshInstance3D.new()
+	var ts := SphereMesh.new()
+	ts.radius = 0.21
+	ts.height = 0.42
+	thorax.mesh = ts
+	thorax.material_override = fur
+	thorax.position = Vector3(0, 0.12, -0.22)
+	root.add_child(thorax)
+	var head_pivot := Node3D.new()
+	head_pivot.position = Vector3(0, 0.15, -0.45)
+	root.add_child(head_pivot)
+	var head := MeshInstance3D.new()
+	var hs := SphereMesh.new()
+	hs.radius = 0.14
+	hs.height = 0.28
+	head.mesh = hs
+	head.material_override = fur
+	(head_pivot as Node3D).add_child(head)
+	var eye_m := StandardMaterial3D.new()
+	eye_m.albedo_color = Color(1.0, 0.62, 0.2)
+	eye_m.emission_enabled = true
+	eye_m.emission = Color(1.0, 0.58, 0.16)
+	eye_m.emission_energy_multiplier = 5.0
+	for s in [-1, 1]:
+		var eye := MeshInstance3D.new()
+		var es := SphereMesh.new()
+		es.radius = 0.05
+		es.height = 0.1
+		eye.mesh = es
+		eye.material_override = eye_m
+		eye.position = Vector3(s * 0.085, 0.03, -0.1)
+		head_pivot.add_child(eye)
+	var ant_m := StandardMaterial3D.new()
+	ant_m.albedo_color = Color(0.3, 0.24, 0.18)
+	ant_m.roughness = 0.9
+	var ant_nodes: Array = []
+	for s in [-1, 1]:
+		var ap := Node3D.new()
+		ap.position = Vector3(s * 0.06, 0.12, -0.08)
+		ap.rotation_degrees = Vector3(-35, 0, s * 22)
+		head_pivot.add_child(ap)
+		var a := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.006
+		cyl.bottom_radius = 0.02
+		cyl.height = 0.42
+		a.mesh = cyl
+		a.material_override = ant_m
+		a.position = Vector3(0, 0.21, 0)
+		ap.add_child(a)
+		ant_nodes.append(ap)
+	for i in range(3):
+		for s in [-1, 1]:
+			var leg := MeshInstance3D.new()
+			var lc := CylinderMesh.new()
+			lc.top_radius = 0.012
+			lc.bottom_radius = 0.008
+			lc.height = 0.36
+			leg.mesh = lc
+			leg.material_override = ant_m
+			leg.position = Vector3(s * 0.12, -0.02, -0.34 + i * 0.16)
+			leg.rotation_degrees = Vector3(0, 0, s * 55)
+			root.add_child(leg)
+	var wing_fore := _wing_tex(true)
+	var wing_hind := _wing_tex(false)
+	var wm_f := StandardMaterial3D.new()
+	wm_f.albedo_texture = wing_fore
+	wm_f.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	wm_f.alpha_scissor_threshold = 0.5
+	wm_f.cull_mode = BaseMaterial3D.CULL_DISABLED
+	wm_f.roughness = 0.85
+	wm_f.emission_enabled = true
+	wm_f.emission = Color(0.5, 0.44, 0.34)
+	wm_f.emission_energy_multiplier = 0.25
+	var wm_h := StandardMaterial3D.new()
+	wm_h.albedo_texture = wing_hind
+	wm_h.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	wm_h.alpha_scissor_threshold = 0.5
+	wm_h.cull_mode = BaseMaterial3D.CULL_DISABLED
+	wm_h.roughness = 0.85
+	wm_h.emission_enabled = true
+	wm_h.emission = Color(0.45, 0.38, 0.3)
+	wm_h.emission_energy_multiplier = 0.25
+	var pivots: Array = []
+	for s in [-1, 1]:
+		var pf := Node3D.new()
+		pf.position = Vector3(s * 0.1, 0.18, -0.22)
+		if s < 0:
+			pf.scale.x = -1.0
+		root.add_child(pf)
+		var wf := MeshInstance3D.new()
+		var fm := PlaneMesh.new()
+		fm.size = Vector2(1.15, 0.9)
+		wf.mesh = fm
+		wf.material_override = wm_f
+		wf.rotation_degrees = Vector3(-90, 0, 0)
+		wf.position = Vector3(s * 0.55, 0.02, -0.15)
+		pf.add_child(wf)
+		pivots.append(pf)
+		var ph := Node3D.new()
+		ph.position = Vector3(s * 0.1, 0.14, 0.04)
+		if s < 0:
+			ph.scale.x = -1.0
+		root.add_child(ph)
+		var wh := MeshInstance3D.new()
+		var hm := PlaneMesh.new()
+		hm.size = Vector2(0.95, 0.85)
+		wh.mesh = hm
+		wh.material_override = wm_h
+		wh.rotation_degrees = Vector3(-90, 0, 0)
+		wh.position = Vector3(s * 0.45, -0.02, 0.28)
+		ph.add_child(wh)
+		pivots.append(ph)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(0.75, 0.65, 1.0)
+	glow.light_energy = 0.9
+	glow.omni_range = 6.5
+	(root as Node3D).add_child(glow)
+	if "glow_light" in cur:
+		cur.glow_light = glow
+	rig = [pivots[1], pivots[0], pivots[3], pivots[2], head_pivot, ant_nodes[0], ant_nodes[1], root]
 
 func _walk(n: Node) -> void:
 	for c in n.get_children():
@@ -133,14 +371,14 @@ func _decorate(cur: Node) -> void:
 	wood.albedo_color = Color(0.24, 0.15, 0.09)
 	_tex_material(wood)
 	var spots := [
-		[Vector3(-12.9, 1.25, -7.0), Vector3(0.5, 2.5, 3.0), true],
-		[Vector3(-12.9, 1.25, 3.0), Vector3(0.5, 2.5, 3.0), true],
-		[Vector3(-12.9, 1.25, 10.2), Vector3(0.5, 2.5, 3.0), true],
-		[Vector3(12.9, 1.25, -8.0), Vector3(0.5, 2.5, 3.0), false],
-		[Vector3(12.9, 1.25, 6.5), Vector3(0.5, 2.5, 3.0), false],
-		[Vector3(-4.0, 1.25, 13.2), Vector3(3.0, 2.5, 0.5), false],
-		[Vector3(6.0, 1.25, 13.2), Vector3(3.0, 2.5, 0.5), false],
-		[Vector3(0.0, 1.25, -13.2), Vector3(3.0, 2.5, 0.5), false]
+		[Vector3(-12.9, 1.25, -7.0), Vector3(0.5, 2.5, 3.0)],
+		[Vector3(-12.9, 1.25, 3.0), Vector3(0.5, 2.5, 3.0)],
+		[Vector3(-12.9, 1.25, 10.2), Vector3(0.5, 2.5, 3.0)],
+		[Vector3(12.9, 1.25, -8.0), Vector3(0.5, 2.5, 3.0)],
+		[Vector3(12.9, 1.25, 6.5), Vector3(0.5, 2.5, 3.0)],
+		[Vector3(-4.0, 1.25, 13.2), Vector3(3.0, 2.5, 0.5)],
+		[Vector3(6.0, 1.25, 13.2), Vector3(3.0, 2.5, 0.5)],
+		[Vector3(0.0, 1.25, -13.2), Vector3(3.0, 2.5, 0.5)]
 	]
 	_make_shelves(cur, spots, wood)
 
@@ -274,12 +512,11 @@ func _enter_cellar(cur: Node) -> void:
 		gl.omni_range = 3.2
 		bh.add_child(gl)
 		arr.append(bh)
-	# new exit door
 	var door := MeshInstance3D.new()
 	var dm := BoxMesh.new()
 	dm.size = Vector3(2.2, 3.2, 0.25)
 	door.mesh = dm
-	var em := cur.exit_mat
+	var em = cur.exit_mat
 	em.emission_energy_multiplier = 0.0
 	door.material_override = em
 	door.position = Vector3(OX, 1.6, -9.6)
