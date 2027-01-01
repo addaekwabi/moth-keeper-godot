@@ -12,6 +12,11 @@ var vk: AudioStreamPlayer
 var ve: AudioStreamPlayer
 var key_prev := false
 var end_played := false
+var wolf: Node3D
+var last_ch := -1
+var ox := 0.0
+var wolf_cd := 0.0
+var wolf_t := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -49,7 +54,6 @@ func _process(delta: float) -> void:
 	if not props_done:
 		props_done = true
 		_spawn_props(cur)
-	# chase music
 	if "mstate" in cur:
 		if str(cur.mstate) == "chase":
 			if chase.stream != null and not chase.playing:
@@ -57,13 +61,13 @@ func _process(delta: float) -> void:
 				chase.play()
 		elif chase.playing:
 			chase.stop()
-	# key voice
 	if "has_key" in cur:
 		var hk: bool = bool(cur.has_key)
 		if hk and not key_prev:
 			if vk.stream != null:
 				vk.play()
 		key_prev = hk
+	_wolf(cur, delta)
 	if inst == null or not is_instance_valid(inst):
 		return
 	var cam = cur.cam
@@ -87,6 +91,60 @@ func _process(delta: float) -> void:
 	var kick := Vector3(0.0, 0.06 * flinch, 0.05 * flinch)
 	(inst as Node3D).position = base_pos + sway + kick
 	(inst as Node3D).rotation.z = sin(t * 1.1) * 0.01 + flinch * 0.1
+
+func _wolf(cur: Node, delta: float) -> void:
+	if not ("chapter" in cur):
+		return
+	var ch: int = int(cur.chapter)
+	if ch != last_ch:
+		last_ch = ch
+		ox = cur.player.position.x
+		if wolf != null and ch != 1:
+			wolf.visible = false
+	if ch != 1:
+		return
+	if wolf == null:
+		var p := "res://assets/wolf/werewolf.glb"
+		if not ResourceLoader.exists(p):
+			return
+		var ps = load(p)
+		if ps == null:
+			return
+		var n = ps.instantiate()
+		if not (n is Node3D):
+			return
+		cur.add_child(n)
+		wolf = n as Node3D
+		var box := _aabb(wolf, Transform3D.IDENTITY)
+		var md: float = max(box.size.x, max(box.size.y, box.size.z))
+		if md < 0.0001:
+			md = 1.0
+		var s: float = 2.1 / md
+		wolf.scale = Vector3(s, s, s)
+		wolf.position = Vector3(ox - 7.0, 0.0, -7.0)
+	if not wolf.visible:
+		return
+	wolf_t += delta
+	var ppos: Vector3 = cur.player.global_position
+	var wp: Vector3 = wolf.position
+	var to := Vector3(ppos.x - wp.x, 0.0, ppos.z - wp.z)
+	var dist: float = to.length()
+	var hiding: bool = bool(cur.hiding)
+	var scared: bool = bool(cur.power) and bool(cur.torch_on)
+	if wolf_cd > 0.0:
+		wolf_cd -= delta
+	if hiding:
+		wolf.position.y = sin(wolf_t * 2.2) * 0.02
+	elif scared and dist < 10.0:
+		wolf.position -= to.normalized() * 3.0 * delta
+	elif dist > 1.7:
+		var spd: float = 3.4 if dist < 14.0 else 2.2
+		wolf.position += to.normalized() * spd * delta
+		wolf.position.y = abs(sin(wolf_t * 6.5)) * 0.1
+		wolf.look_at(Vector3(ppos.x, wp.y + 1.0, ppos.z), Vector3.UP)
+		if dist < 2.1 and wolf_cd <= 0.0 and not scared and not hiding:
+			wolf_cd = 2.6
+			cur.call("_damage", 35.0, wp)
 
 func _spawn_props(cur: Node) -> void:
 	var defs := [
