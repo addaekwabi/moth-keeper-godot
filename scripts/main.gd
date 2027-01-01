@@ -198,7 +198,7 @@ func _shot_run() -> void:
 	await _shot_save("menu")
 	_start_game()
 	_begin_intro()
-	player.position = Vector3(0.0, 0.3, -103.0)
+	player.position = Vector3(0.0, 0.3, -91.0)
 	player.rotation.y = 0.0
 	await _shot_wait(24)
 	await _shot_save("exterior")
@@ -1316,7 +1316,7 @@ func _exterior() -> void:
 		for i in range(5):
 			_mcyl(Vector3(sx * 12.5, 2.6, -86.0 - float(i) * 9.0), Vector3(0.05, 0.85, 5.2), cyp_m)
 		for i in range(3):
-			_mcyl(Vector3(sx * (20.0 + float(i) * 5.0), 2.0, -122.0 - float(i) % 2 * 6.0), Vector3(0.05, 0.9, 4.0), cyp_m)
+			_mcyl(Vector3(sx * (20.0 + float(i) * 5.0), 2.0, -122.0 - float(i % 2) * 6.0), Vector3(0.05, 0.9, 4.0), cyp_m)
 	for td2 in [[-18.0, -96.0, 1.0], [17.5, -100.0, 1.15], [-22.0, -112.0, 1.25], [22.5, -113.0, 1.05], [-19.0, -128.0, 1.1], [19.5, -127.0, 1.2]]:
 		var tx2: float = td2[0]
 		var tz2: float = td2[1]
