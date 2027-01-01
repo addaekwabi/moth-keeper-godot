@@ -122,6 +122,7 @@ var bot_probe_tgt := Vector3.ZERO
 var bot_probe_tag := ""
 var bot_restore_pos := Vector3.ZERO
 var bot_restore_t := 0.0
+var bot_alt_t := 0.0
 var bot_gate_t := 0.0
 var lamps: Array = []
 var waypoints: Array = []
@@ -171,6 +172,11 @@ var set_master := 0.9
 var set_music := 0.8
 var set_invert := false
 var set_smooth := true
+var set_stalker_alt := false
+var set_stalker_alt_btn: CheckButton
+var alt_root: Node3D = null
+var alt_anim: AnimationPlayer = null
+var alt_cur := ""
 var look_acc := Vector2.ZERO
 var _crouch_latched := false
 var joy_base: ColorRect
@@ -251,6 +257,8 @@ func _ready() -> void:
 		movie_mode = true
 	if OS.get_cmdline_user_args().has("--play"):
 		play_mode = true
+	if smoke_mode or play_mode:
+		_ensure_alt()
 	if play_mode:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots"))
 		if Engine.has_meta("mk_retry_ch"):
@@ -2535,6 +2543,12 @@ func _build_settings_ui() -> void:
 	set_smooth_btn.toggled.connect(func(on: bool) -> void:
 		set_smooth = on
 		_save_settings())
+	set_stalker_alt_btn = _check_row(box, "Alt stalker (the spider)", set_stalker_alt)
+	set_stalker_alt_btn.toggled.connect(func(on: bool) -> void:
+		set_stalker_alt = on
+		if on:
+			_ensure_alt()
+		_save_settings())
 	var back := _menu_button("BACK", box, 22)
 	back.pressed.connect(_close_settings)
 	settings_layer.visible = false
@@ -2613,6 +2627,7 @@ func _load_settings() -> void:
 		set_smooth = bool(cfg.get_value("input", "smooth", true))
 		set_master = float(cfg.get_value("audio", "master", 0.9))
 		set_music = float(cfg.get_value("audio", "music", 0.8))
+		set_stalker_alt = bool(cfg.get_value("game", "stalker_alt", false))
 	_apply_settings()
 
 func _save_settings() -> void:
@@ -2621,6 +2636,7 @@ func _save_settings() -> void:
 	cfg.set_value("input", "smooth", set_smooth)
 	cfg.set_value("audio", "master", set_master)
 	cfg.set_value("audio", "music", set_music)
+	cfg.set_value("game", "stalker_alt", set_stalker_alt)
 	cfg.save(CFG_PATH)
 
 func _apply_settings() -> void:
@@ -3168,6 +3184,11 @@ func _bot_probes() -> bool:
 			player.position = px2
 			vel = pv2
 			moth.position = Vector3(float(RM[0]["ox"]) - 7.0, 2.2, -7.0)
+		if not bot_seen.has("p_alt") and alt_root != null:
+			bot_seen["p_alt"] = true
+			set_stalker_alt = true
+			bot_alt_t = 1.4
+			_bot_want("bot_alt_stalker")
 		if not bot_seen.has("p_dtrans"):
 			bot_seen["p_dtrans"] = true
 			_start_transition(0)
@@ -3192,6 +3213,11 @@ func _bot_probes() -> bool:
 func _bot_tick(delta: float) -> void:
 	bot_t0 += delta
 	bot_shot_cd -= delta
+	if bot_alt_t > 0.0:
+		bot_alt_t -= delta
+		if bot_alt_t <= 0.0:
+			print("BOT_CHK probe_alt_stalker anim=" + alt_cur + " spider=" + str(alt_root != null and alt_root.visible) + " moth=" + str(moth.visible))
+			set_stalker_alt = false
 	if bot_restore_t > 0.0:
 		bot_restore_t -= delta
 		touch_joy = Vector2.ZERO
@@ -3691,12 +3717,75 @@ func _process(delta: float) -> void:
 		(rig[6] as Node3D).rotation.x = sin(moth_t * 2.1 + 0.6) * 0.18
 		(rig[7] as Node3D).position.y = sin(moth_t * 2.4) * 0.06
 	_ai(delta, moving, want_sprint)
+	_alt_tick()
 	var dd2: float = player.global_position.distance_to(moth.position)
 	heart.volume_db = lerpf(-40.0, -8.0, clampf(1.0 - dd2 / 14.0, 0.0, 1.0))
 	if hiding and dd2 < 7.0:
 		_speak("v4", false)
 	if chapter < 4 and obj_done and door_opened(chapter) and _near(room_doors[chapter].position, 1.6):
 		_enter_chapter(chapter + 1)
+
+func _ensure_alt() -> void:
+	if alt_root != null:
+		return
+	var path := "res://assets/cc0/creatures-spider.glb"
+	if not ResourceLoader.exists(path):
+		print("MK_ALT_STALKER loaded=false")
+		return
+	var ps: PackedScene = load(path) as PackedScene
+	if ps == null:
+		print("MK_ALT_STALKER loaded=false")
+		return
+	var nd: Node = ps.instantiate()
+	if nd == null or not (nd is Node3D):
+		print("MK_ALT_STALKER loaded=false")
+		return
+	alt_root = nd as Node3D
+	alt_root.scale = Vector3(2.6, 2.6, 2.6)
+	add_child(alt_root)
+	alt_root.visible = false
+	var names: Array = []
+	var aps: Array = alt_root.find_children("*", "AnimationPlayer", true, false)
+	if aps.size() > 0:
+		alt_anim = aps[0] as AnimationPlayer
+	if alt_anim != null:
+		for nm0 in ["Idle", "Move"]:
+			if alt_anim.has_animation(nm0):
+				var an: Animation = alt_anim.get_animation(nm0)
+				if an != null:
+					an.loop_mode = Animation.LOOP_LINEAR
+		for nm1 in alt_anim.get_animation_list():
+			names.append(nm1)
+	print("MK_ALT_STALKER loaded=true clips=" + ",".join(names))
+
+func _alt_tick() -> void:
+	if not set_stalker_alt:
+		if alt_root != null and alt_root.visible:
+			alt_root.visible = false
+			if moth != null:
+				moth.visible = true
+		return
+	if alt_root == null:
+		_ensure_alt()
+		if alt_root == null:
+			return
+	if moth != null:
+		moth.visible = false
+	alt_root.visible = not hiding
+	alt_root.position = Vector3(moth.position.x, 0.0, moth.position.z)
+	var adx: float = player.global_position.x - alt_root.position.x
+	var adz: float = player.global_position.z - alt_root.position.z
+	alt_root.rotation.y = atan2(adx, adz)
+	if alt_anim != null:
+		var adist: float = sqrt(adx * adx + adz * adz)
+		var want := "Idle"
+		if mstate == "chase":
+			want = "Move"
+			if adist < 2.0:
+				want = "Attack"
+		if want != alt_cur and alt_anim.has_animation(want):
+			alt_cur = want
+			alt_anim.play(want)
 
 func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 	var ppos: Vector3 = player.global_position + Vector3(0, 1.3, 0)
