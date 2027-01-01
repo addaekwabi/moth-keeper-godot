@@ -98,6 +98,9 @@ var bot_shot_q: Array = []
 var bot_shot_cd := 0.0
 var bot_retry_t := -1.0
 var bot_seen := {}
+var bot_win_t := -1.0
+var bot_phone_break := 0.0
+var bot_gate_t := 0.0
 var lamps: Array = []
 var waypoints: Array = []
 var wpi := 0
@@ -512,10 +515,10 @@ func _shot_run() -> void:
 	if torch != null:
 		torch.visible = false
 	var el2 := OmniLight3D.new()
-	el2.light_color = Color(0.72, 0.84, 1.0)
-	el2.light_energy = 3.4
-	el2.omni_range = 10.0
-	el2.position = Vector3(240.0, 1.7, -3.4)
+	el2.light_color = Color(0.55, 0.68, 0.92)
+	el2.light_energy = 1.0
+	el2.omni_range = 6.0
+	el2.position = Vector3(240.0, 2.0, -3.6)
 	add_child(el2)
 	await _shot_wait(3)
 	await _shot_save("cine_escape")
@@ -963,7 +966,7 @@ func _build_books() -> void:
 func _build_library(ox: float) -> void:
 	var wall_m := mat(Color(0.6, 0.56, 0.47), 0.95)
 	var wood := mat(Color(0.26, 0.17, 0.1), 0.8, "wood_c.jpg", Vector3(2, 2, 2), "wood_n.jpg")
-	solid(Vector3(0.4, 3.2, 8), Vector3(ox - 6, 1.6, -4.5), wall_m)
+	solid(Vector3(0.4, 3.2, 6), Vector3(ox - 6, 1.6, -4.0), wall_m)
 	solid(Vector3(0.4, 3.2, 8), Vector3(ox + 6, 1.6, 4), wall_m)
 	solid(Vector3(8, 3.2, 0.4), Vector3(ox - 9, 1.6, 5), wall_m)
 	solid(Vector3(7, 3.2, 0.4), Vector3(ox + 9, 1.6, -4), wall_m)
@@ -3079,16 +3082,38 @@ func _bot_tick(delta: float) -> void:
 		get_tree().quit()
 		return
 	if state == "won":
-		_bot_want("bot_win")
-		print("BOT_COMPLETE chapters=5 secs=" + str(int(bot_t0)) + " hits=" + str(bot_hits))
-		get_tree().quit()
+		if bot_win_t < 0.0:
+			_bot_want("bot_win")
+			bot_win_t = 1.6
+			print("BOT_COMPLETE chapters=5 secs=" + str(int(bot_t0)) + " hits=" + str(bot_hits))
+			return
+		bot_win_t -= delta
+		if bot_win_t < 0.0:
+			get_tree().quit()
 		return
 	if state == "dead":
 		print("BOT_DIED ch=" + str(chapter) + " pos=(" + str(snappedf(player.position.x, 0.1)) + "," + str(snappedf(player.position.z, 0.1)) + ")")
 		_retry_chapter()
 		return
-	if state == "trans" or state == "card" or state == "menu" or state == "paused":
+	if state == "trans":
+		if not bot_seen.has("probe_trans"):
+			bot_seen["probe_trans"] = true
+			_toggle_pause()
+			_open_settings()
+			_close_settings()
+			_toggle_pause()
+			print("BOT_CHK probe_transition_pause state=" + str(state) + " ch=" + str(chapter))
 		touch_joy = Vector2.ZERO
+		return
+	if state == "card" or state == "menu" or state == "paused":
+		touch_joy = Vector2.ZERO
+		return
+	if bot_phone_break > 0.0:
+		bot_phone_break -= delta
+		use_held = false
+		touch_joy = Vector2(0.0, 1.0)
+		if bot_phone_break <= 0.0:
+			print("BOT_CHK phone_break phone_hold=" + str(snappedf(phone_hold, 0.01)) + " obj_done=" + str(obj_done))
 		return
 	if bot_side_t > 0.0:
 		bot_side_t -= delta
@@ -3128,6 +3153,16 @@ func _bot_tick(delta: float) -> void:
 				for kq in range(6):
 					_use()
 				print("BOT_CHK probe_pause_settings_spamuse state=" + str(state) + " ch=" + str(chapter) + " hiding=" + str(hiding))
+			if chapter == 3 and not bot_seen.has("probe_batt"):
+				bot_seen["probe_batt"] = true
+				battery = 0.0
+				torch_on = true
+				torch.visible = true
+				_toggle_torch()
+				print("BOT_CHK battery_empty torch_on=" + str(torch_on) + " battery=" + str(battery))
+				battery = 100.0
+				torch_on = true
+				torch.visible = true
 		if obj_done and not bot_seen.has("obj" + str(chapter)):
 			bot_seen["obj" + str(chapter)] = true
 			_bot_want("bot_obj" + str(chapter + 1))
@@ -3150,7 +3185,13 @@ func _bot_tick(delta: float) -> void:
 				if d2 < 2.0:
 					stop_all = true
 					if o == "phone":
-						use_held = true
+						if not bot_seen.has("phone_break"):
+							bot_seen["phone_break"] = true
+							use_held = true
+							bot_phone_break = 0.45
+							stop_all = false
+						else:
+							use_held = true
 					else:
 						use_held = false
 						bot_use_t += delta
@@ -3168,6 +3209,15 @@ func _bot_tick(delta: float) -> void:
 				if not door_opened(chapter):
 					tgt = dn.position
 					if Vector2(player.position.x - tgt.x, player.position.z - tgt.z).length() < 2.2:
+						if not bot_seen.has("ex" + str(chapter)):
+							bot_seen["ex" + str(chapter)] = true
+							_bot_want("bot_exit" + str(chapter + 1))
+						if bot_shot_q.size() > 0 or bot_shot_cd > 0.0:
+							bot_gate_t += delta
+							if bot_gate_t < 1.2:
+								use_held = false
+								return
+						bot_gate_t = 0.0
 						bot_use_t += delta
 						if bot_use_t > 0.25:
 							_bot_use_now()
