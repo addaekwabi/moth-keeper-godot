@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply pending source patch
         run: |
-          curl -fsSL -o patch35.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch35.zip" && unzip -o -q patch35.zip scripts.patch || true
+          curl -fsSL -o patch36.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch36.zip" && unzip -o -q patch36.zip scripts.patch || true
           if [ -f scripts.patch ]; then
             patch -p1 --forward < scripts.patch || true
             rm -f scripts.patch
