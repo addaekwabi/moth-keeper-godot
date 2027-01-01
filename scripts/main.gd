@@ -198,6 +198,8 @@ func _shot_run() -> void:
 	await _shot_save("menu")
 	_start_game()
 	_begin_intro()
+	player.position = Vector3(0.0, 0.3, -103.0)
+	player.rotation.y = 0.0
 	await _shot_wait(24)
 	await _shot_save("exterior")
 	_auto_resume(0)
@@ -859,74 +861,236 @@ func _peak(x: float, z: float, h: float, r: float, col: Color) -> void:
 	mi.position = Vector3(x, h * 0.5 - 1.5, z)
 	exterior.add_child(mi)
 
+func _mcyl(pos: Vector3, size: Vector3, m: Material, rot := Vector3.ZERO, parent: Node = null) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = size.x
+	cm.bottom_radius = size.y
+	cm.height = size.z
+	cm.radial_segments = 10
+	cm.rings = 2
+	mi.mesh = cm
+	mi.material_override = m
+	mi.position = pos
+	mi.rotation = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	(parent if parent != null else exterior).add_child(mi)
+	return mi
+
+func _win(x: float, y: float, z: float, w: float, h: float, lit: bool, frame_m: Material, glass_m: Material, dark_m: Material) -> void:
+	prop(Vector3(w + 0.34, h + 0.34, 0.12), Vector3(x, y, z + 0.04), frame_m, exterior)
+	prop(Vector3(w, h, 0.1), Vector3(x, y, z + 0.1), glass_m if lit else dark_m, exterior)
+	prop(Vector3(0.07, h, 0.08), Vector3(x, y, z + 0.14), dark_m, exterior)
+	prop(Vector3(w, 0.07, 0.08), Vector3(x, y, z + 0.14), dark_m, exterior)
+	prop(Vector3(w + 0.5, 0.14, 0.34), Vector3(x, y - h * 0.5 - 0.14, z + 0.12), frame_m, exterior)
+
 func _exterior() -> void:
 	exterior = Node3D.new()
 	add_child(exterior)
 	exterior.visible = false
 	var ground_m := StandardMaterial3D.new()
-	ground_m.albedo_color = Color(0.11, 0.13, 0.1)
+	ground_m.albedo_color = Color(0.085, 0.105, 0.08)
 	ground_m.roughness = 1.0
 	var path_m := StandardMaterial3D.new()
 	path_m.albedo_color = Color(0.3, 0.28, 0.24)
 	path_m.roughness = 0.95
-	var wall_m := mat(Color(0.3, 0.26, 0.22), 0.95, "wall_c.jpg", Vector3(4, 2, 4), "wall_n.jpg")
+	var slab_m := StandardMaterial3D.new()
+	slab_m.albedo_color = Color(0.44, 0.42, 0.36)
+	slab_m.roughness = 0.9
+	var wall_m := mat(Color(0.4, 0.35, 0.3), 0.95, "wall_c.jpg", Vector3(6, 3, 6), "wall_n.jpg")
+	var stone_m := StandardMaterial3D.new()
+	stone_m.albedo_color = Color(0.33, 0.32, 0.3)
+	stone_m.roughness = 0.9
+	var trim_m := StandardMaterial3D.new()
+	trim_m.albedo_color = Color(0.55, 0.52, 0.45)
+	trim_m.roughness = 0.85
 	var roof_m := StandardMaterial3D.new()
-	roof_m.albedo_color = Color(0.05, 0.05, 0.06)
-	roof_m.roughness = 0.8
+	roof_m.albedo_color = Color(0.055, 0.06, 0.08)
+	roof_m.roughness = 0.5
+	roof_m.metallic = 0.2
 	var door_m := mat(Color(0.25, 0.15, 0.08), 0.7, "wood_c.jpg", Vector3(1, 2, 1), "wood_n.jpg")
-	var win_m := emit_mat(Color(0.9, 0.66, 0.3), Color(1.0, 0.62, 0.22), 1.8, 0.4)
+	var win_m := emit_mat(Color(0.95, 0.68, 0.3), Color(1.0, 0.62, 0.22), 2.1, 0.4)
+	var win_dm := emit_mat(Color(0.75, 0.5, 0.22), Color(0.95, 0.55, 0.2), 1.0, 0.5)
+	var win_dark := StandardMaterial3D.new()
+	win_dark.albedo_color = Color(0.035, 0.04, 0.055)
+	win_dark.roughness = 0.15
+	win_dark.metallic = 0.3
 	var dark_m := StandardMaterial3D.new()
 	dark_m.albedo_color = Color(0.04, 0.045, 0.06)
 	dark_m.roughness = 0.95
-	_esolid(Vector3(140, 0.4, 100), Vector3(0, -0.2, -112), ground_m)
-	prop(Vector3(4.6, 0.05, 56), Vector3(0, 0.02, -108), path_m, exterior)
-	# mansion front
-	_esolid(Vector3(26, 10, 0.8), Vector3(0, 5, -134), wall_m)
-	_esolid(Vector3(0.8, 10, 12), Vector3(-13.4, 5, -140), wall_m)
-	_esolid(Vector3(0.8, 10, 12), Vector3(13.4, 5, -140), wall_m)
-	_esolid(Vector3(26.8, 10.4, 0.8), Vector3(0, 5, -146), wall_m)
-	prop(Vector3(28.5, 0.7, 13.5), Vector3(0, 10.4, -140), roof_m, exterior)
-	prop(Vector3(16, 2.4, 0.6), Vector3(0, 11.6, -140), roof_m, exterior)
+	var iron_m := StandardMaterial3D.new()
+	iron_m.albedo_color = Color(0.03, 0.03, 0.035)
+	iron_m.roughness = 0.5
+	iron_m.metallic = 0.5
+	var bark_m := StandardMaterial3D.new()
+	bark_m.albedo_color = Color(0.07, 0.055, 0.045)
+	bark_m.roughness = 0.95
+	var rock_m := StandardMaterial3D.new()
+	rock_m.albedo_color = Color(0.19, 0.2, 0.22)
+	rock_m.roughness = 0.95
+	var ivy_m := StandardMaterial3D.new()
+	ivy_m.albedo_color = Color(0.045, 0.075, 0.045)
+	ivy_m.roughness = 1.0
+	# ground
+	_esolid(Vector3(200, 0.4, 140), Vector3(0, -0.2, -112), ground_m)
+	# drive with flagstones
+	prop(Vector3(5.4, 0.05, 58), Vector3(0, 0.02, -104), path_m, exterior)
+	for i in range(24):
+		prop(Vector3(4.4, 0.07, 1.5), Vector3(0, 0.035, -77.5 - float(i) * 2.35), slab_m, exterior)
 	for sx in [-1.0, 1.0]:
-		prop(Vector3(2.4, 3.6, 0.3), Vector3(sx * 7.5, 7.2, -133.5), wall_m, exterior)
-		for wy in [2.4, 7.0]:
-			for wx in [5.2, 9.4]:
-				prop(Vector3(1.7, 2.3, 0.12), Vector3(sx * wx, wy, -133.55), win_m, exterior)
-				prop(Vector3(0.1, 2.3, 0.16), Vector3(sx * wx, wy, -133.5), dark_m, exterior)
-				prop(Vector3(1.7, 0.1, 0.16), Vector3(sx * wx, wy, -133.5), dark_m, exterior)
-	# porch, columns, steps, door
+		prop(Vector3(0.55, 0.55, 56), Vector3(sx * 3.1, 0.27, -104.0), stone_m, exterior)
+	# ---- mansion ----
+	var fz := -133.0
+	_esolid(Vector3(16.0, 15.0, 14.0), Vector3(0, 7.5, -140.0), wall_m)
+	_esolid(Vector3(9.0, 11.5, 12.0), Vector3(-12.5, 5.75, -140.5), wall_m)
+	_esolid(Vector3(9.0, 11.5, 12.0), Vector3(12.5, 5.75, -140.5), wall_m)
+	prop(Vector3(34.8, 1.1, 15.6), Vector3(0, 0.55, -140.3), stone_m, exterior)
+	for sy in [5.4, 10.6]:
+		prop(Vector3(16.5, 0.32, 14.5), Vector3(0, sy, -140.0), trim_m, exterior)
+	prop(Vector3(9.5, 0.3, 12.5), Vector3(-12.5, 5.4, -140.5), trim_m, exterior)
+	prop(Vector3(9.5, 0.3, 12.5), Vector3(12.5, 5.4, -140.5), trim_m, exterior)
+	for cx in [-8.0, 8.0]:
+		prop(Vector3(0.8, 15.0, 0.8), Vector3(cx, 7.5, -133.05), trim_m, exterior)
+	for cx in [-17.0, -8.0, 8.0, 17.0]:
+		prop(Vector3(0.7, 11.5, 0.7), Vector3(cx, 5.75, -134.5), trim_m, exterior)
+	# roofs (gable prisms, ridge front-to-back)
+	for rf in [[Vector3(0.0, 16.1, -140.0), Vector3(17.2, 3.6, 15.4)], [Vector3(-12.5, 12.3, -140.5), Vector3(10.2, 2.8, 13.4)], [Vector3(12.5, 12.3, -140.5), Vector3(10.2, 2.8, 13.4)]]:
+		var rmi := MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.left_to_right = 0.5
+		pm.size = rf[1]
+		rmi.mesh = pm
+		rmi.material_override = roof_m
+		rmi.position = rf[0]
+		rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		exterior.add_child(rmi)
+	for cxx in [-13.4, 13.8]:
+		prop(Vector3(1.2, 3.2, 1.2), Vector3(cxx, 13.0, -142.5), stone_m, exterior)
+		prop(Vector3(1.5, 0.3, 1.5), Vector3(cxx, 14.7, -142.5), trim_m, exterior)
+	# windows: central block rows
+	for wy in [2.7, 8.2]:
+		for wx in [-5.6, -2.9, 2.9, 5.6]:
+			var lit: bool = ((int(round(wx)) + int(round(wy))) % 3) != 0
+			_win(wx, wy, fz, 1.5, 2.4, lit, trim_m, win_m if lit else win_dark, dark_m)
+	_win(-3.6, 12.4, fz, 1.2, 1.5, false, trim_m, win_dark, dark_m)
+	_win(0.0, 12.6, fz, 1.2, 1.7, true, trim_m, win_dm, dark_m)
+	_win(3.6, 12.4, fz, 1.5, 1.5, false, trim_m, win_dark, dark_m)
+	# wings
 	for sx in [-1.0, 1.0]:
-		prop(Vector3(0.5, 6.2, 0.5), Vector3(sx * 4.2, 3.1, -131.4), wall_m, exterior)
-		prop(Vector3(0.5, 6.2, 0.5), Vector3(sx * 1.8, 3.1, -131.4), wall_m, exterior)
-	prop(Vector3(10.5, 0.45, 4.2), Vector3(0, 6.3, -131.6), roof_m, exterior)
-	prop(Vector3(7.0, 0.22, 1.0), Vector3(0, 0.11, -133.0), path_m, exterior)
-	prop(Vector3(5.0, 0.44, 1.0), Vector3(0, 0.22, -132.2), path_m, exterior)
-	prop(Vector3(2.9, 3.7, 0.16), Vector3(0, 1.85, -133.5), dark_m, exterior)
-	ex_door = prop(Vector3(2.4, 3.3, 0.2), Vector3(0, 1.65, -133.45), door_m, exterior)
-	prop(Vector3(3.2, 0.18, 0.3), Vector3(0, 3.65, -133.45), dark_m, exterior)
-	# mountain range behind the mansion
-	_peak(0.0, -196.0, 84.0, 66.0, Color(0.17, 0.19, 0.27))
-	_peak(0.0, -196.0, 24.0, 19.0, Color(0.52, 0.56, 0.66))
-	_peak(-58.0, -178.0, 48.0, 36.0, Color(0.15, 0.17, 0.24))
-	_peak(-58.0, -178.0, 13.0, 10.0, Color(0.46, 0.5, 0.6))
-	_peak(54.0, -184.0, 56.0, 40.0, Color(0.16, 0.18, 0.25))
-	_peak(54.0, -184.0, 15.0, 11.0, Color(0.48, 0.52, 0.62))
-	_peak(-112.0, -192.0, 60.0, 44.0, Color(0.13, 0.15, 0.22))
-	_peak(114.0, -194.0, 68.0, 48.0, Color(0.135, 0.155, 0.225))
-	# gate pillars at the start of the drive
+		for wx in [9.8, 12.6, 15.2]:
+			for wy in [2.8, 7.8]:
+				var litw: bool = ((int(round(wx * 3.0)) + int(round(wy)) + (1 if sx > 0.0 else 0)) % 4) != 0
+				_win(sx * wx, wy, fz, 1.35, 2.2, litw, trim_m, win_m if litw else win_dark, dark_m)
+		for wx in [10.6, 14.4]:
+			prop(Vector3(1.6, 1.9, 0.14), Vector3(sx * wx, 10.1, -134.42), dark_m, exterior)
+			prop(Vector3(1.9, 0.2, 0.3), Vector3(sx * wx, 9.05, -134.36), trim_m, exterior)
+	# ivy on the left wing and right corner
+	for iv in [[-10.2, 4.5, 2.6, 7.5], [-11.6, 2.0, 3.4, 4.0], [15.8, 6.0, 2.0, 9.0], [6.9, 1.6, 1.6, 2.8]]:
+		prop(Vector3(iv[2], iv[3], 0.16), Vector3(iv[0], iv[1], fz + 0.1), ivy_m, exterior)
+	# porch: platform, steps, 4 columns, entablature, pediment
+	prop(Vector3(9.4, 0.5, 4.4), Vector3(0, 0.25, -131.2), stone_m, exterior)
+	for st in [[8.2, 0.16, 0.8, -128.5], [7.2, 0.32, 0.8, -129.2], [6.2, 0.48, 0.8, -129.9]]:
+		prop(Vector3(st[0], st[1], st[2]), Vector3(0, st[1] * 0.5, st[3]), stone_m, exterior)
+	for cx2 in [-4.1, -1.35, 1.35, 4.1]:
+		_mcyl(Vector3(cx2, 4.0, -130.4), Vector3(0.3, 0.34, 6.9), trim_m)
+		prop(Vector3(0.86, 0.3, 0.86), Vector3(cx2, 0.72, -130.4), trim_m, exterior)
+		prop(Vector3(0.86, 0.3, 0.86), Vector3(cx2, 7.3, -130.4), trim_m, exterior)
+	prop(Vector3(9.6, 0.55, 3.6), Vector3(0, 7.72, -130.5), trim_m, exterior)
+	var pdm := MeshInstance3D.new()
+	var pd = PrismMesh.new()
+	pd.left_to_right = 0.5
+	pd.size = Vector3(10.2, 2.3, 3.8)
+	pdm.mesh = pd
+	pdm.material_override = roof_m
+	pdm.position = Vector3(0, 9.15, -130.5)
+	exterior.add_child(pdm)
+	# doorway: recess, frame, double doors, fanlight, lanterns
+	prop(Vector3(3.7, 4.5, 0.3), Vector3(0, 2.55, -133.0), dark_m, exterior)
+	prop(Vector3(0.3, 4.4, 0.5), Vector3(-1.9, 2.5, -132.8), trim_m, exterior)
+	prop(Vector3(0.3, 4.4, 0.5), Vector3(1.9, 2.5, -132.8), trim_m, exterior)
+	prop(Vector3(4.1, 0.35, 0.5), Vector3(0, 4.7, -132.8), trim_m, exterior)
+	prop(Vector3(2.6, 0.55, 0.16), Vector3(0, 4.18, -132.78), win_dm, exterior)
+	ex_door = prop(Vector3(2.6, 3.7, 0.2), Vector3(0, 1.95, -132.85), door_m, exterior)
+	prop(Vector3(0.08, 3.6, 0.24), Vector3(0, 1.9, -132.8), iron_m, exterior)
 	for sx in [-1.0, 1.0]:
-		prop(Vector3(1.0, 3.6, 1.0), Vector3(sx * 3.4, 1.8, -80.0), dark_m, exterior)
-		prop(Vector3(1.2, 0.3, 1.2), Vector3(sx * 3.4, 3.75, -80.0), dark_m, exterior)
+		prop(Vector3(0.12, 0.5, 0.24), Vector3(sx * 0.34, 1.9, -132.72), iron_m, exterior)
+		prop(Vector3(0.34, 0.5, 0.34), Vector3(sx * 2.45, 3.1, -132.6), dark_m, exterior)
+		prop(Vector3(0.24, 0.36, 0.24), Vector3(sx * 2.45, 3.1, -132.52), win_m, exterior)
+		var dl := OmniLight3D.new()
+		dl.position = Vector3(sx * 2.45, 3.1, -132.1)
+		dl.light_color = Color(1.0, 0.68, 0.36)
+		dl.light_energy = 1.8
+		dl.omni_range = 9.0
+		dl.omni_attenuation = 1.4
+		exterior.add_child(dl)
+	# gate at the drive mouth
+	for sx in [-1.0, 1.0]:
+		prop(Vector3(1.2, 4.4, 1.2), Vector3(sx * 3.6, 2.2, -78.0), stone_m, exterior)
+		prop(Vector3(1.5, 0.35, 1.5), Vector3(sx * 3.6, 4.55, -78.0), trim_m, exterior)
+		prop(Vector3(0.5, 5.2, 0.5), Vector3(sx * 3.6, 5.2, -78.0), iron_m, exterior)
+	prop(Vector3(8.2, 0.35, 0.35), Vector3(0, 7.9, -78.0), iron_m, exterior)
+	prop(Vector3(2.6, 0.5, 0.16), Vector3(0, 8.45, -78.0), dark_m, exterior)
+	for gx in [-2.1, -1.45, 1.45, 2.1]:
+		prop(Vector3(0.08, 3.3, 0.08), Vector3(gx, 2.3, -78.0), iron_m, exterior)
+	# dead trees along the drive
+	for td in [[-7.5, -86.0, 1.15], [7.8, -90.0, 1.3], [-8.6, -99.0, 1.0], [8.8, -104.0, 1.25], [-9.4, -113.0, 1.35], [9.6, -117.0, 1.05], [-12.5, -122.0, 1.2], [13.0, -121.0, 1.3]]:
+		var tx: float = td[0]
+		var tz: float = td[1]
+		var ts: float = td[2]
+		_mcyl(Vector3(tx, 2.6 * ts, tz), Vector3(0.14 * ts, 0.3 * ts, 5.2 * ts), bark_m)
+		_mcyl(Vector3(tx + 0.7 * ts, 4.3 * ts, tz + 0.1), Vector3(0.05 * ts, 0.13 * ts, 2.6 * ts), bark_m, Vector3(0.0, 0.0, -0.7))
+		_mcyl(Vector3(tx - 0.75 * ts, 4.6 * ts, tz - 0.1), Vector3(0.05 * ts, 0.12 * ts, 2.8 * ts), bark_m, Vector3(0.1, 0.0, 0.75))
+		_mcyl(Vector3(tx + 0.15 * ts, 5.4 * ts, tz + 0.5), Vector3(0.04 * ts, 0.1 * ts, 2.0 * ts), bark_m, Vector3(0.55, 0.0, -0.25))
+	# rocks and shrubs lining the drive
+	var rngs2 := RandomNumberGenerator.new()
+	rngs2.seed = 21
+	for i in range(26):
+		var side: float = -1.0 if (i % 2) == 0 else 1.0
+		var rz: float = -80.0 - float(i) * 2.1
+		var rx: float = side * (4.0 + rngs2.randf_range(0.0, 3.6))
+		if absf(rx) < 4.0:
+			rx = side * 4.4
+		if i % 4 == 0:
+			prop(Vector3(1.5, 1.1, 1.3), Vector3(rx, 0.5, rz), rock_m, exterior)
+		elif i % 4 == 1:
+			prop(Vector3(1.2, 0.7, 1.0), Vector3(rx, 0.32, rz), ivy_m, exterior)
+		else:
+			_mcyl(Vector3(rx, 0.5, rz), Vector3(0.05, 0.6, 1.0), ivy_m)
+	# mountain range behind the mansion (layered)
+	_peak(0.0, -238.0, 108.0, 88.0, Color(0.14, 0.16, 0.24))
+	_peak(0.0, -238.0, 32.0, 24.0, Color(0.52, 0.56, 0.66))
+	_peak(-72.0, -218.0, 68.0, 52.0, Color(0.12, 0.14, 0.21))
+	_peak(-72.0, -218.0, 18.0, 13.0, Color(0.44, 0.48, 0.58))
+	_peak(66.0, -222.0, 76.0, 56.0, Color(0.125, 0.145, 0.215))
+	_peak(66.0, -222.0, 20.0, 14.0, Color(0.46, 0.5, 0.6))
+	_peak(-152.0, -252.0, 84.0, 64.0, Color(0.09, 0.11, 0.17))
+	_peak(154.0, -250.0, 90.0, 68.0, Color(0.09, 0.11, 0.17))
+	_peak(28.0, -312.0, 126.0, 104.0, Color(0.075, 0.09, 0.14))
+	# moon disc
+	var moon_disc := MeshInstance3D.new()
+	var sm2 := SphereMesh.new()
+	sm2.radius = 6.5
+	sm2.height = 13.0
+	sm2.radial_segments = 16
+	sm2.rings = 8
+	moon_disc.mesh = sm2
+	var mm := StandardMaterial3D.new()
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mm.albedo_color = Color(0.86, 0.9, 1.0)
+	moon_disc.material_override = mm
+	moon_disc.position = Vector3(-70.0, 88.0, -330.0)
+	moon_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	exterior.add_child(moon_disc)
 	var porch_light := OmniLight3D.new()
-	porch_light.position = Vector3(0, 4.2, -131.0)
+	porch_light.position = Vector3(0, 4.6, -131.0)
 	porch_light.light_color = Color(1.0, 0.7, 0.4)
 	porch_light.light_energy = 4.2
-	porch_light.omni_range = 20.0
+	porch_light.omni_range = 22.0
 	porch_light.omni_attenuation = 1.3
 	exterior.add_child(porch_light)
 	moon = DirectionalLight3D.new()
 	moon.light_color = Color(0.52, 0.62, 0.95)
-	moon.light_energy = 1.0
+	moon.light_energy = 1.15
 	moon.rotation_degrees = Vector3(-38, -28, 0)
 	moon.shadow_enabled = false
 	moon.visible = false
@@ -939,8 +1103,8 @@ func _exterior() -> void:
 	var sbx := BoxMesh.new()
 	sbx.size = Vector3(1.0, 1.0, 1.0)
 	sm.mesh = sbx
-	sm.instance_count = 150
-	for i in range(150):
+	sm.instance_count = 220
+	for i in range(220):
 		var az: float = rngs.randf_range(0.0, TAU)
 		var el: float = rngs.randf_range(0.1, 1.45)
 		var sdir := Vector3(cos(el) * sin(az), sin(el), -cos(el) * cos(az))
