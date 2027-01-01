@@ -15,7 +15,7 @@ jobs:
       - name: Export APK
         run: |
           mkdir -p build
-          docker run --rm -v "$PWD":/project -w /project -e ANDROID_HOME=/opt/android-sdk -e ANDROID_SDK_ROOT=/opt/android-sdk -v "$ANDROID_HOME":/opt/android-sdk barichello/godot-ci:4.3 bash -c "ls ~/.local/share/godot/export_templates; godot --headless --path . --export-debug Android build/moth-keeper.apk"
+          docker run --rm -v "$PWD":/project -w /project -e ANDROID_HOME=/opt/android-sdk -e ANDROID_SDK_ROOT=/opt/android-sdk -v "$ANDROID_HOME":/opt/android-sdk barichello/godot-ci:4.3 bash -c "ls -la ~/.local/share/godot/export_templates/4.3.stable | head -40; ls -la /opt/android-sdk; godot --headless --verbose --path . --export-debug Android build/moth-keeper.apk 2>&1 | tail -60"
       - name: List output
         run: ls -la build
       - name: Release
