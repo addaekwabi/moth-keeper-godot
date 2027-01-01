@@ -241,6 +241,15 @@ func _shot_run() -> void:
 		moth.position = Vector3(0.0, 1.8, 6.95)
 		moth.look_at(Vector3(0.0, 1.8, 10.0), Vector3.UP)
 	state = "paused"
+	var ar2 = get_node_or_null("/root/Arms")
+	if ar2 != null and "manim" in ar2 and ar2.manim != null:
+		ar2.manim.stop()
+	if ar2 != null and "mskel" in ar2 and ar2.mskel != null and ar2.mskel.has_method("reset_bone_poses"):
+		ar2.mskel.reset_bone_poses()
+	await _shot_wait(4)
+	await _shot_save("moth_raw")
+	if ar2 != null and "manim" in ar2 and ar2.manim != null:
+		ar2.manim.play("idle")
 	await _shot_wait(4)
 	await _shot_save("moth_close")
 	if moth != null:

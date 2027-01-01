@@ -232,50 +232,31 @@ func _qo(pose: Dictionary, base: Dictionary, bm: Dictionary, bone: String, axis:
 
 # ---- moth clips (bone names verified against moth_rigged.glb: 65 joints) ----
 func _moth_pose(t: float, mode: int, atk: float) -> Dictionary:
+	# Small rotation-only motions on a few safe bones; the rest stays in the model's rest pose.
 	var pose := {}
-	var spd: float = 1.6
-	var sw: float = 0.06
-	var arm: float = 0.1
+	var spd: float = 1.2
+	var sw: float = 0.03
 	if mode == 1:
-		spd = 5.5
-		sw = 0.2
-		arm = 0.22
+		spd = 2.2
+		sw = 0.05
 	elif mode == 2:
-		spd = 9.0
-		sw = 0.42
-		arm = 0.5
+		spd = 3.4
+		sw = 0.07
 	var ph: float = t * spd
-	var leg: float = sin(ph) * sw
-	var armv: float = arm * sin(ph)
-	var breath: float = sin(ph * 2.0) * 0.04
+	var sway: float = sin(ph) * sw
+	_qo(pose, mbase, mb, "Spine", Vector3(0, 1, 0), sway)
+	_qo(pose, mbase, mb, "Chest", Vector3(1, 0, 0), sin(ph * 2.0) * 0.025)
+	_qo(pose, mbase, mb, "Neck", Vector3(0, 1, 0), sin(t * 0.7) * 0.03)
+	_qo(pose, mbase, mb, "Head", Vector3(1, 0, 0), sin(t * 1.1) * 0.035)
+	_qo(pose, mbase, mb, "Hips", Vector3(0, 0, 1), sway * 0.4)
+	_qo(pose, mbase, mb, "LAntenna1", Vector3(1, 0, 0), sin(t * 1.8) * 0.05 + sin(t * 0.8) * 0.03)
+	_qo(pose, mbase, mb, "RAntenna1", Vector3(1, 0, 0), sin(t * 1.8 + 0.7) * 0.05 + sin(t * 0.8 + 0.5) * 0.03)
+	_qo(pose, mbase, mb, "LAntenna2", Vector3(1, 0, 0), sin(t * 2.1 + 0.4) * 0.04)
+	_qo(pose, mbase, mb, "RAntenna2", Vector3(1, 0, 0), sin(t * 2.1 + 1.0) * 0.04)
 	if atk > 0.001:
 		var k: float = clampf(atk, 0.0, 1.0)
-		pose["LeftUpperArm"] = moth_arm_l.slerp(moth_arm_l_atk, k)
-		pose["RightUpperArm"] = moth_arm_r.slerp(moth_arm_r_atk, k)
-		pose["LeftLowerArm"] = moth_fore_l
-		pose["RightLowerArm"] = moth_fore_r
-		_qo(pose, mbase, mb, "Spine", Vector3(1, 0, 0), 0.3 * k)
-		_qo(pose, mbase, mb, "Head", Vector3(1, 0, 0), 0.25 * k)
-	else:
-		pose["LeftUpperArm"] = moth_arm_l * Quaternion(Vector3(1, 0, 0), armv)
-		pose["RightUpperArm"] = moth_arm_r * Quaternion(Vector3(1, 0, 0), -armv)
-		pose["LeftLowerArm"] = moth_fore_l
-		pose["RightLowerArm"] = moth_fore_r
-		_qo(pose, mbase, mb, "LeftUpperLeg", Vector3(1, 0, 0), leg)
-		_qo(pose, mbase, mb, "RightUpperLeg", Vector3(1, 0, 0), -leg)
-		_qo(pose, mbase, mb, "LeftLowerLeg", Vector3(1, 0, 0), -abs(leg) * 0.6)
-		_qo(pose, mbase, mb, "RightLowerLeg", Vector3(1, 0, 0), -abs(leg) * 0.6)
-		_qo(pose, mbase, mb, "LeftFoot", Vector3(1, 0, 0), abs(leg) * 0.3)
-		_qo(pose, mbase, mb, "RightFoot", Vector3(1, 0, 0), abs(leg) * 0.3)
-		_qo(pose, mbase, mb, "Spine", Vector3(0, 1, 0), sin(leg * 3.0) * 0.08)
-		_qo(pose, mbase, mb, "Chest", Vector3(1, 0, 0), 0.12 * mode + breath)
-	_qo(pose, mbase, mb, "Head", Vector3(1, 0, 0), sin(t * 1.3) * 0.07)
-	_qo(pose, mbase, mb, "Neck", Vector3(0, 1, 0), sin(t * 0.7) * 0.1)
-	_qo(pose, mbase, mb, "Hips", Vector3(0, 0, 1), sin(leg * 4.0) * 0.03)
-	_qo(pose, mbase, mb, "LAntenna1", Vector3(1, 0, 0), sin(t * 2.2) * 0.16 + sin(t * 0.9) * 0.08)
-	_qo(pose, mbase, mb, "RAntenna1", Vector3(1, 0, 0), sin(t * 2.2 + 0.7) * 0.16 + sin(t * 0.9 + 0.5) * 0.08)
-	_qo(pose, mbase, mb, "LAntenna2", Vector3(1, 0, 0), sin(t * 2.6 + 0.4) * 0.12)
-	_qo(pose, mbase, mb, "RAntenna2", Vector3(1, 0, 0), sin(t * 2.6 + 1.0) * 0.12)
+		_qo(pose, mbase, mb, "Spine", Vector3(1, 0, 0), 0.14 * k)
+		_qo(pose, mbase, mb, "Head", Vector3(1, 0, 0), 0.1 * k)
 	return pose
 
 func _moth_attack_pose(t: float) -> Dictionary:
