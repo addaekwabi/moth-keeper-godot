@@ -187,8 +187,14 @@ func _shot_run() -> void:
 		await _shot_wait(2)
 	if moth != null:
 		moth.position = Vector3(0.5, 1.8, 7.5)
-	await _shot_wait(4)
+	await _shot_wait(6)
 	await _shot_save("moth_close")
+	if moth != null:
+		moth.rotation.y += 1.15
+		state = "paused"
+		await _shot_wait(3)
+		await _shot_save("moth_side")
+		state = "playing"
 	_auto_resume(1)
 	player.position = Vector3(60.3, 0.3, 8.0)
 	yaw = 0.0
