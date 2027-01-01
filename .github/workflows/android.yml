@@ -16,7 +16,9 @@ jobs:
           unzip -o -q branding.zip
           curl -fsSL -o assets.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/gdassets2.zip"
           unzip -o -q assets.zip
-          ls -la assets/aud assets/tex
+          curl -fsSL -o arms.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/arms.zip"
+          unzip -o -q arms.zip
+          ls -la assets/aud assets/tex assets/arms
       - name: Debug keystore
         run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - name: Import assets
