@@ -1,260 +1,161 @@
---- scripts/main.gd	2027-01-01 20:15:08.875143597 +0000
-+++ scripts/main.gd	2027-01-01 20:15:08.875143597 +0000
-@@ -20,7 +20,24 @@
- 	"k4": "Leave the light on. Please.",
- 	"e0": "It's me. Turn your light off. Please. It hurts.",
- 	"e1": "I was so scared out there.",
--	"e2": "Don't tell Mum I was scared."
-+	"e2": "Don't tell Mum I was scared.",
-+	"n0": "Three weeks without a word. The house on Alder Row still has a light on.",
-+	"n1": "Chapter one. The Library. Find her key.",
-+	"n2": "Chapter two. The Cellar. Find the fuse box.",
-+	"n3": "Chapter three. The Attic. Find her lantern.",
-+	"n4": "Chapter four. The Kitchen. Use the phone.",
-+	"n5": "Chapter five. The Bathroom. The window is the way out.",
-+	"n6": "Her key. The door waits at the far end.",
-+	"n7": "Power restored. She cannot stand the light now.",
-+	"n8": "The lantern is lit. She will not come near it.",
-+	"n9": "Help is coming. Get to the door!",
-+	"n10": "The way is open. Go.",
-+	"v8": "Another one. They always come looking.",
-+	"v9": "The dark is kinder. You'll see.",
-+	"v10": "Run then. The house ends at the wall.",
-+	"v11": "Bright — too bright!",
-+	"e3": "The one with the teeth is down there.",
-+	"w0": "Fresh meat. Come closer."
- }
+--- scripts/main.gd	2027-01-01 21:12:54.511499362 +0000
++++ scripts/main.gd	2027-01-01 21:12:54.511499362 +0000
+@@ -122,6 +122,7 @@
+ var bot_probe_tag := ""
+ var bot_restore_pos := Vector3.ZERO
+ var bot_restore_t := 0.0
++var bot_alt_t := 0.0
+ var bot_gate_t := 0.0
+ var lamps: Array = []
+ var waypoints: Array = []
+@@ -171,6 +172,11 @@
+ var set_music := 0.8
+ var set_invert := false
+ var set_smooth := true
++var set_stalker_alt := false
++var set_stalker_alt_btn: CheckButton
++var alt_root: Node3D = null
++var alt_anim: AnimationPlayer = null
++var alt_cur := ""
+ var look_acc := Vector2.ZERO
+ var _crouch_latched := false
+ var joy_base: ColorRect
+@@ -251,6 +257,8 @@
+ 		movie_mode = true
+ 	if OS.get_cmdline_user_args().has("--play"):
+ 		play_mode = true
++	if smoke_mode or play_mode:
++		_ensure_alt()
+ 	if play_mode:
+ 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots"))
+ 		if Engine.has_meta("mk_retry_ch"):
+@@ -2535,6 +2543,12 @@
+ 	set_smooth_btn.toggled.connect(func(on: bool) -> void:
+ 		set_smooth = on
+ 		_save_settings())
++	set_stalker_alt_btn = _check_row(box, "Alt stalker (the spider)", set_stalker_alt)
++	set_stalker_alt_btn.toggled.connect(func(on: bool) -> void:
++		set_stalker_alt = on
++		if on:
++			_ensure_alt()
++		_save_settings())
+ 	var back := _menu_button("BACK", box, 22)
+ 	back.pressed.connect(_close_settings)
+ 	settings_layer.visible = false
+@@ -2613,6 +2627,7 @@
+ 		set_smooth = bool(cfg.get_value("input", "smooth", true))
+ 		set_master = float(cfg.get_value("audio", "master", 0.9))
+ 		set_music = float(cfg.get_value("audio", "music", 0.8))
++		set_stalker_alt = bool(cfg.get_value("game", "stalker_alt", false))
+ 	_apply_settings()
  
- const CHAPTER_TITLES := ["Chapter 1 — The Library", "Chapter 2 — The Cellar", "Chapter 3 — The Attic", "Chapter 4 — The Kitchen", "Chapter 5 — The Bathroom"]
-@@ -162,6 +179,15 @@
- var heart: AudioStreamPlayer
- var sfx: AudioStreamPlayer
- var voice: AudioStreamPlayer
-+var sfx_click: AudioStreamPlayer
-+var sfx_step_w: AudioStreamPlayer
-+var sfx_step_s: AudioStreamPlayer
-+var sfx_creak: AudioStreamPlayer
-+var sfx_door: AudioStreamPlayer
-+var sfx_flare: AudioStreamPlayer
-+var sfx_growl: AudioStreamPlayer
-+var step_t := 0.0
-+var step_n := 0
- var hud: CanvasLayer
- var hp_fill: Panel
- var st_fill: Panel
-@@ -1794,6 +1820,9 @@
- 	if flare_ember != null:
- 		flare_ember.visible = true
- 		flare_ember.scale = Vector3.ONE
-+	if sfx_flare.stream != null:
-+		sfx_flare.play()
-+	_speak("v11", false)
- 	msg_label.text = "FLARE FIRED — she is staggered for 10 seconds."
- 	msg_t = 3.5
+ func _save_settings() -> void:
+@@ -2621,6 +2636,7 @@
+ 	cfg.set_value("input", "smooth", set_smooth)
+ 	cfg.set_value("audio", "master", set_master)
+ 	cfg.set_value("audio", "music", set_music)
++	cfg.set_value("game", "stalker_alt", set_stalker_alt)
+ 	cfg.save(CFG_PATH)
  
-@@ -1994,8 +2023,23 @@
+ func _apply_settings() -> void:
+@@ -3168,6 +3184,11 @@
+ 			player.position = px2
+ 			vel = pv2
+ 			moth.position = Vector3(float(RM[0]["ox"]) - 7.0, 2.2, -7.0)
++		if not bot_seen.has("p_alt") and alt_root != null:
++			bot_seen["p_alt"] = true
++			set_stalker_alt = true
++			bot_alt_t = 1.4
++			_bot_want("bot_alt_stalker")
+ 		if not bot_seen.has("p_dtrans"):
+ 			bot_seen["p_dtrans"] = true
+ 			_start_transition(0)
+@@ -3192,6 +3213,11 @@
+ func _bot_tick(delta: float) -> void:
+ 	bot_t0 += delta
+ 	bot_shot_cd -= delta
++	if bot_alt_t > 0.0:
++		bot_alt_t -= delta
++		if bot_alt_t <= 0.0:
++			print("BOT_CHK probe_alt_stalker anim=" + alt_cur + " spider=" + str(alt_root != null and alt_root.visible) + " moth=" + str(moth.visible))
++			set_stalker_alt = false
+ 	if bot_restore_t > 0.0:
+ 		bot_restore_t -= delta
+ 		touch_joy = Vector2.ZERO
+@@ -3691,6 +3717,7 @@
+ 		(rig[6] as Node3D).rotation.x = sin(moth_t * 2.1 + 0.6) * 0.18
+ 		(rig[7] as Node3D).position.y = sin(moth_t * 2.4) * 0.06
+ 	_ai(delta, moving, want_sprint)
++	_alt_tick()
+ 	var dd2: float = player.global_position.distance_to(moth.position)
+ 	heart.volume_db = lerpf(-40.0, -8.0, clampf(1.0 - dd2 / 14.0, 0.0, 1.0))
+ 	if hiding and dd2 < 7.0:
+@@ -3698,6 +3725,68 @@
+ 	if chapter < 4 and obj_done and door_opened(chapter) and _near(room_doors[chapter].position, 1.6):
+ 		_enter_chapter(chapter + 1)
  
- func _audio() -> void:
- 	music = _mk("res://assets/aud/track_main.mp3", -16.0, true)
--	heart = _mk("res://assets/aud/extra_th.mp3", -40.0, true)
-+	if ResourceLoader.exists("res://assets/aud/sfx/heartbeat.mp3"):
-+		heart = _mk("res://assets/aud/sfx/heartbeat.mp3", -40.0, true)
-+	else:
-+		heart = _mk("res://assets/aud/extra_th.mp3", -40.0, true)
- 	sfx = _mk("res://assets/aud/wolf_u.mp3", -3.0, false)
-+	sfx_growl = _mk("res://assets/aud/sfx/wolf_growl.mp3", -8.0, false)
-+	sfx_click = _mk("res://assets/aud/sfx/torch_click.mp3", -12.0, false)
-+	sfx_step_w = _mk("res://assets/aud/sfx/step_wood.mp3", -20.0, false)
-+	sfx_step_s = _mk("res://assets/aud/sfx/step_stone.mp3", -20.0, false)
-+	sfx_creak = _mk("res://assets/aud/sfx/wardrobe_creak.mp3", -10.0, false)
-+	sfx_door = _mk("res://assets/aud/sfx/door_unlock.mp3", -8.0, false)
-+	sfx_flare = _mk("res://assets/aud/sfx/flare_fire.mp3", -4.0, false)
-+	var miss_v := 0
-+	for vid in LINES.keys():
-+		if not ResourceLoader.exists("res://assets/aud/lines/" + str(vid) + ".mp3"):
-+			miss_v += 1
-+	print("MK_VOICE total=" + str(LINES.size()) + " missing=" + str(miss_v))
- 	voice = AudioStreamPlayer.new()
- 	voice.volume_db = -2.0
- 	add_child(voice)
-@@ -2708,8 +2752,8 @@
- 	state = "intro"
- 	if music.stream != null and not music.playing:
- 		music.play()
--	_say("THE SEARCH — Three weeks without a word.")
--	msg_t = 5.0
-+	_speak("n0")
-+	msg_t = 0.0
- 
- func _enter_chapter(i: int) -> void:
- 	if exterior != null:
-@@ -2754,20 +2798,22 @@
- 	var o: String = room_obj[i]
- 	if i == 0:
- 		obj_label.text = "Find her key"
--		_say("Chapter 1 — The Library. Find her key.")
-+		_speak("n1")
-+		_speak("v8")
- 	elif o == "fuse":
- 		obj_label.text = "Restore the power"
--		_say("Chapter 2 — The Cellar. Find the fuse box.")
-+		_speak("n2")
-+		_speak("e3")
- 	elif o == "lantern":
- 		obj_label.text = "Find her lantern"
--		_say("Chapter 3 — The Attic. Find the lantern.")
-+		_speak("n3")
- 	elif o == "phone":
- 		obj_label.text = "Call for help"
--		_say("Chapter 4 — The Kitchen. Use the phone.")
-+		_speak("n4")
- 		_speak("k0")
- 	else:
- 		obj_label.text = "Climb out the window"
--		_say("Chapter 5 — The Bathroom. The window is the way out.")
-+		_speak("n5")
- 		_speak("k3")
- 	_show_card("CHAPTER " + str(i + 1), ["THE LIBRARY", "THE CELLAR", "THE ATTIC", "THE KITCHEN", "THE BATHROOM"][i])
- 	if smoke_mode or shot_mode:
-@@ -2791,6 +2837,8 @@
- 	if battery > 0.0 and (state == "playing" or state == "intro"):
- 		torch_on = not torch_on
- 		torch.visible = torch_on
-+		if sfx_click.stream != null:
-+			sfx_click.play()
- 
- func _toggle_pause() -> void:
- 	if settings_open:
-@@ -2902,7 +2950,7 @@
- 				nd.queue_free()
- 				room_nodes[0] = {}
- 				obj_label.text = "Unlock the front door"
--				_say("Her key. The door waits at the far end.")
-+				_speak("n6")
- 				_speak("v0")
- 				return
- 		elif o == "fuse":
-@@ -2915,7 +2963,7 @@
- 					(fm as StandardMaterial3D).emission_energy_multiplier = 3.0
- 				_boost_power()
- 				obj_label.text = "Get out"
--				_say("Power restored. She cannot stand the light now.")
-+				_speak("n7")
- 				_speak("k1")
- 				return
- 		elif o == "lantern":
-@@ -2926,7 +2974,7 @@
- 				nd3.queue_free()
- 				room_nodes[2] = {}
- 				obj_label.text = "Get out"
--				_say("The lantern is lit. She will not come near it.")
-+				_speak("n8")
- 				_speak("v1")
- 				return
- 		elif o == "phone":
-@@ -2943,7 +2991,7 @@
- 		if _near(dn.position, 2.4):
- 			if not door_opened(chapter):
- 				_light_door(chapter)
--				_say("The way is open. Go.")
-+				_speak("n10")
- 				return
- 	var si := _nearest_spot()
- 	if si >= 0:
-@@ -2954,8 +3002,12 @@
- 
- func _light_door(i: int) -> void:
- 	(room_mats[i] as StandardMaterial3D).emission_energy_multiplier = 2.6
-+	if sfx_door.stream != null:
-+		sfx_door.play()
- 
- func _hide_enter(i: int) -> void:
-+	if sfx_creak.stream != null:
-+		sfx_creak.play()
- 	hiding = true
- 	hide_spot = spots[i]
- 	hide_anim = 0.0
-@@ -3059,6 +3111,8 @@
- 
- func _bot_use_now() -> void:
- 	bot_use_t = 0.0
-+	bot_stuck_t = 0.0
-+	bot_last_pos = player.position
- 	use_held = true
- 	_use()
- 	use_held = false
-@@ -3165,6 +3219,8 @@
- 				torch.visible = true
- 		if obj_done and not bot_seen.has("obj" + str(chapter)):
- 			bot_seen["obj" + str(chapter)] = true
-+			bot_stuck_t = 0.0
-+			bot_last_pos = player.position
- 			_bot_want("bot_obj" + str(chapter + 1))
- 		if chapter < 4 and door_opened(chapter) and not bot_seen.has("ex" + str(chapter)):
- 			bot_seen["ex" + str(chapter)] = true
-@@ -3250,9 +3306,9 @@
- 	bot_stuck_t += delta
- 	if bot_stuck_t >= 0.6:
- 		var moved: float = Vector2(player.position.x - bot_last_pos.x, player.position.z - bot_last_pos.z).length()
--		if moved < 0.18 and dd > 2.2 and touch_joy.length() > 0.5:
-+		if moved < 0.18 and dd > 2.2 and touch_joy.length() > 0.5 and not use_held:
- 			print("BOT_STUCK ch=" + str(chapter) + " state=" + state + " pos=(" + str(snappedf(player.position.x, 0.1)) + "," + str(snappedf(player.position.z, 0.1)) + ") tgt=(" + str(snappedf(tgt.x, 0.1)) + "," + str(snappedf(tgt.z, 0.1)) + ") obj_done=" + str(obj_done))
--			bot_side_t = 2.2
-+			bot_side_t = 0.9
- 			bot_side_dir = -bot_side_dir
- 		bot_last_pos = player.position
- 		bot_stuck_t = 0.0
-@@ -3461,6 +3517,23 @@
- 			_use_latched = false
- 	if moving and not hiding:
- 		bob_t += delta * 9.0
-+		step_t += delta * (2.1 if crouching else (1.65 if want_sprint else 1.0))
-+		if step_t >= 0.5:
-+			step_t = 0.0
-+			step_n += 1
-+			var sp: AudioStreamPlayer = sfx_step_w if (chapter == 0 or chapter == 2) else sfx_step_s
-+			if sp != null and sp.stream != null:
-+				sp.volume_db = -27.0 if crouching else (-13.0 if want_sprint else -20.0)
-+				sp.pitch_scale = 0.92 + 0.16 * float(step_n % 2)
-+				sp.play()
-+	if chapter == 1 and not hiding:
-+		var arw = get_node_or_null("/root/Arms")
-+		if arw != null and "wolf" in arw and arw.wolf != null and is_instance_valid(arw.wolf):
-+			var wdist: float = player.global_position.distance_to((arw.wolf as Node3D).position)
-+			if wdist < 11.0 and not spoken.has("w0"):
-+				_speak("w0")
-+				if sfx_growl.stream != null:
-+					sfx_growl.play()
- 	var camh: float = 1.12 if crouching else 1.62
- 	cam.position.y = lerpf(cam.position.y, camh + sin(bob_t) * 0.035, 0.35)
- 	if hiding and not hide_spot.is_empty():
-@@ -3490,7 +3563,7 @@
- 				if phone_hold >= 3.0:
- 					obj_done = true
- 					obj_label.text = "Get out"
--					_say("Help is coming. Get to the door!")
-+					_speak("n9")
- 					_speak("k2")
- 			else:
- 				phone_hold = max(0.0, phone_hold - delta)
-@@ -3560,7 +3633,10 @@
- 	if sees:
- 		if mstate != "chase":
- 			mstate = "chase"
--			_speak("v3", false)
-+			if spoken.has("v3"):
-+				_speak("v10", false)
-+			else:
-+				_speak("v3", false)
- 		last_seen = ppos
- 		lost_t = 0.0
- 	if flee_t > 0.0:
-@@ -3573,6 +3649,8 @@
- 	if torch_on and not hiding and dist > 2.5 and dist < 18.0 and fwd.dot((mpos - cam.global_position).normalized()) > 0.9:
- 		flee_t = 2.2
- 		_speak("v5", false)
-+		if spoken.has("v5"):
-+			_speak("v9", false)
- 	if mstate == "chase":
- 		var tgt: Vector3 = hide_spot[0].position + Vector3(0, 1.3, 0) if (hiding and hide_known) else last_seen
- 		var dir: Vector3 = tgt - moth.position
++func _ensure_alt() -> void:
++	if alt_root != null:
++		return
++	var path := "res://assets/cc0/creatures-spider.glb"
++	if not ResourceLoader.exists(path):
++		print("MK_ALT_STALKER loaded=false")
++		return
++	var ps: PackedScene = load(path) as PackedScene
++	if ps == null:
++		print("MK_ALT_STALKER loaded=false")
++		return
++	var nd: Node = ps.instantiate()
++	if nd == null or not (nd is Node3D):
++		print("MK_ALT_STALKER loaded=false")
++		return
++	alt_root = nd as Node3D
++	alt_root.scale = Vector3(2.6, 2.6, 2.6)
++	add_child(alt_root)
++	alt_root.visible = false
++	var names: Array = []
++	var aps: Array = alt_root.find_children("*", "AnimationPlayer", true, false)
++	if aps.size() > 0:
++		alt_anim = aps[0] as AnimationPlayer
++	if alt_anim != null:
++		for nm0 in ["Idle", "Move"]:
++			if alt_anim.has_animation(nm0):
++				var an: Animation = alt_anim.get_animation(nm0)
++				if an != null:
++					an.loop_mode = Animation.LOOP_LINEAR
++		for nm1 in alt_anim.get_animation_list():
++			names.append(nm1)
++	print("MK_ALT_STALKER loaded=true clips=" + ",".join(names))
++
++func _alt_tick() -> void:
++	if not set_stalker_alt:
++		if alt_root != null and alt_root.visible:
++			alt_root.visible = false
++			if moth != null:
++				moth.visible = true
++		return
++	if alt_root == null:
++		_ensure_alt()
++		if alt_root == null:
++			return
++	if moth != null:
++		moth.visible = false
++	alt_root.visible = not hiding
++	alt_root.position = Vector3(moth.position.x, 0.0, moth.position.z)
++	var adx: float = player.global_position.x - alt_root.position.x
++	var adz: float = player.global_position.z - alt_root.position.z
++	alt_root.rotation.y = atan2(adx, adz)
++	if alt_anim != null:
++		var adist: float = sqrt(adx * adx + adz * adz)
++		var want := "Idle"
++		if mstate == "chase":
++			want = "Move"
++			if adist < 2.0:
++				want = "Attack"
++		if want != alt_cur and alt_anim.has_animation(want):
++			alt_cur = want
++			alt_anim.play(want)
++
+ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
+ 	var ppos: Vector3 = player.global_position + Vector3(0, 1.3, 0)
+ 	var mpos: Vector3 = moth.position
