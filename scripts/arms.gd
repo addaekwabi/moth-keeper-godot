@@ -451,6 +451,7 @@ func _build_moth_poses(src: MeshInstance3D) -> void:
 			w = 0.0
 		wts[i] = w
 	var om = src.get_active_material(0)
+	moth_meshes["rest"] = m
 	for pose_def in [["idle", 0.95, 0.10], ["reach", 0.62, 0.95]]:
 		var nm: String = pose_def[0]
 		var down: float = pose_def[1]

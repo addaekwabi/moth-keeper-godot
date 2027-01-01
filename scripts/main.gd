@@ -282,6 +282,54 @@ func _shot_run() -> void:
 		moth.rotation.y += 1.15
 		await _shot_wait(3)
 		await _shot_save("moth_side")
+	player.position = Vector3(1000.0, 0.3, 10.0)
+	yaw = 0.0
+	pitch = -0.235
+	player.rotation.y = 0.0
+	if moth != null:
+		moth.position = Vector3(1000.0, 1.8, 6.5)
+		moth.look_at(Vector3(1000.0, 1.8, 10.0), Vector3.UP)
+	state = "paused"
+	var ar4 = get_node_or_null("/root/Arms")
+	if ar4 != null and "moth_static" in ar4 and ar4.moth_static != null and "moth_meshes" in ar4 and ar4.moth_meshes.has("rest"):
+		(ar4.moth_static as MeshInstance3D).mesh = ar4.moth_meshes["rest"]
+		(ar4.moth_static as MeshInstance3D).rotation = Vector3.ZERO
+		(ar4.moth_static as MeshInstance3D).position.y = 0.0
+		if "moth_pose_cur" in ar4:
+			ar4.moth_pose_cur = "off"
+	var hid_cam: Array = []
+	for c in cam.get_children():
+		if (c is MeshInstance3D or c is OmniLight3D or c is SpotLight3D) and (c as Node3D).visible:
+			hid_cam.append(c)
+			(c as Node3D).visible = false
+	var arm_hidden := false
+	if ar4 != null and "inst" in ar4 and ar4.inst != null and ar4.inst.visible:
+		ar4.inst.visible = false
+		arm_hidden = true
+	hud.visible = false
+	var kl := OmniLight3D.new()
+	kl.light_color = Color(0.95, 0.94, 0.92)
+	kl.light_energy = 2.4
+	kl.omni_range = 12.0
+	kl.omni_attenuation = 1.2
+	kl.position = Vector3(999.2, 3.1, 9.2)
+	add_child(kl)
+	var fl := OmniLight3D.new()
+	fl.light_color = Color(0.8, 0.85, 1.0)
+	fl.light_energy = 1.2
+	fl.omni_range = 12.0
+	fl.omni_attenuation = 1.2
+	fl.position = Vector3(1001.0, 2.0, 8.0)
+	add_child(fl)
+	await _shot_wait(4)
+	await _shot_save("moth_match")
+	kl.queue_free()
+	fl.queue_free()
+	for c in hid_cam:
+		(c as Node3D).visible = true
+	if arm_hidden and ar4 != null:
+		ar4.inst.visible = true
+	hud.visible = true
 	state = "playing"
 	pitch = 0.0
 	if sub_label != null:
