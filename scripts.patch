@@ -1,0 +1,40 @@
+--- a/scripts/main.gd
++++ b/scripts/main.gd
+@@ -566,8 +566,8 @@
+ 	for px in [-5.0, 5.0]:
+ 		for pz in [-2.5, 2.5]:
+ 			solid(Vector3(0.4, 3.2, 0.4), Vector3(ox + px, 1.6, pz), beam)
+-	lamp(2, Vector3(ox - 4.5, 2.7, 0), Color(1.0, 0.8, 0.6), 1.0, 9.0)
+-	lamp(2, Vector3(ox + 4.5, 2.7, 0), Color(1.0, 0.8, 0.6), 1.0, 9.0)
++	lamp(2, Vector3(ox - 4.5, 2.7, 0), Color(1.0, 0.86, 0.72), 1.0, 9.0)
++	lamp(2, Vector3(ox + 4.5, 2.7, 0), Color(1.0, 0.86, 0.72), 1.0, 9.0)
+ 	_wardrobe(2, Vector3(ox - 8.2, 0, 4), 90.0)
+ 	_wardrobe(2, Vector3(ox + 8.2, 0, 4), 270.0)
+ 	mdl("bedSingle", Vector3(ox - 6, 0, -4.5), 1.9)
+@@ -1318,6 +1318,8 @@
+ func _show_menu() -> void:
+ 	state = "menu"
+ 	menu_layer.visible = true
++	if hud != null:
++		hud.visible = false
+ 	if exterior != null:
+ 		exterior.visible = false
+ 	if moon != null:
+@@ -1331,6 +1333,8 @@
+ func _auto_resume(rc: int) -> void:
+ 	menu_layer.visible = false
+ 	intro_layer.visible = false
++	if hud != null:
++		hud.visible = true
+ 	if exterior != null:
+ 		exterior.visible = false
+ 	if moon != null:
+@@ -1370,6 +1374,8 @@
+ 
+ func _start_game() -> void:
+ 	menu_layer.visible = false
++	if hud != null:
++		hud.visible = true
+ 	state = "card"
+ 	if exterior != null:
+ 		exterior.visible = true
