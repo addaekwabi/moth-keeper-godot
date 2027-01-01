@@ -1014,7 +1014,20 @@ func _hand_torch() -> void:
 	var target := Vector3(0.12, -0.155, -0.37)
 	nn.position = target - basis * c
 	for mc in n.find_children("*", "MeshInstance3D", true, false):
-		(mc as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var tm := mc as MeshInstance3D
+		tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if DisplayServer.get_name() != "headless" and tm.mesh != null:
+			for si in range(tm.mesh.get_surface_count()):
+				var om = tm.mesh.surface_get_material(si)
+				if om is StandardMaterial3D:
+					var dm := (om as StandardMaterial3D).duplicate() as StandardMaterial3D
+					if dm.albedo_texture != null:
+						dm.albedo_color = Color(0.24, 0.24, 0.26)
+					else:
+						dm.albedo_color = Color(0.09, 0.09, 0.1)
+					dm.roughness = 0.6
+					dm.metallic = 0.35
+					tm.set_surface_override_material(si, dm)
 	var fill := OmniLight3D.new()
 	fill.position = Vector3(0.0, -0.05, -0.12)
 	fill.light_color = Color(1.0, 0.93, 0.82)
