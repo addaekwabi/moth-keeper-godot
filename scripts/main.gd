@@ -889,20 +889,20 @@ func _exterior() -> void:
 	add_child(exterior)
 	exterior.visible = false
 	var ground_m := StandardMaterial3D.new()
-	ground_m.albedo_color = Color(0.085, 0.105, 0.08)
+	ground_m.albedo_color = Color(0.055, 0.07, 0.055)
 	ground_m.roughness = 1.0
 	var path_m := StandardMaterial3D.new()
-	path_m.albedo_color = Color(0.3, 0.28, 0.24)
+	path_m.albedo_color = Color(0.2, 0.19, 0.165)
 	path_m.roughness = 0.95
 	var slab_m := StandardMaterial3D.new()
-	slab_m.albedo_color = Color(0.44, 0.42, 0.36)
+	slab_m.albedo_color = Color(0.3, 0.29, 0.25)
 	slab_m.roughness = 0.9
-	var wall_m := mat(Color(0.4, 0.35, 0.3), 0.95, "wall_c.jpg", Vector3(6, 3, 6), "wall_n.jpg")
+	var wall_m := mat(Color(0.3, 0.26, 0.225), 0.95, "wall_c.jpg", Vector3(6, 3, 6), "wall_n.jpg")
 	var stone_m := StandardMaterial3D.new()
-	stone_m.albedo_color = Color(0.33, 0.32, 0.3)
+	stone_m.albedo_color = Color(0.2, 0.195, 0.185)
 	stone_m.roughness = 0.9
 	var trim_m := StandardMaterial3D.new()
-	trim_m.albedo_color = Color(0.55, 0.52, 0.45)
+	trim_m.albedo_color = Color(0.4, 0.38, 0.33)
 	trim_m.roughness = 0.85
 	var roof_m := StandardMaterial3D.new()
 	roof_m.albedo_color = Color(0.055, 0.06, 0.08)
@@ -938,7 +938,7 @@ func _exterior() -> void:
 	for i in range(24):
 		prop(Vector3(4.4, 0.07, 1.5), Vector3(0, 0.035, -77.5 - float(i) * 2.35), slab_m, exterior)
 	for sx in [-1.0, 1.0]:
-		prop(Vector3(0.55, 0.55, 56), Vector3(sx * 3.1, 0.27, -104.0), stone_m, exterior)
+		prop(Vector3(0.55, 0.42, 56), Vector3(sx * 3.1, 0.21, -104.0), stone_m, exterior)
 	# ---- mansion ----
 	var fz := -133.0
 	_esolid(Vector3(16.0, 15.0, 14.0), Vector3(0, 7.5, -140.0), wall_m)
@@ -1069,8 +1069,8 @@ func _exterior() -> void:
 	# moon disc
 	var moon_disc := MeshInstance3D.new()
 	var sm2 := SphereMesh.new()
-	sm2.radius = 6.5
-	sm2.height = 13.0
+	sm2.radius = 5.5
+	sm2.height = 11.0
 	sm2.radial_segments = 16
 	sm2.rings = 8
 	moon_disc.mesh = sm2
@@ -1078,19 +1078,19 @@ func _exterior() -> void:
 	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mm.albedo_color = Color(0.86, 0.9, 1.0)
 	moon_disc.material_override = mm
-	moon_disc.position = Vector3(-70.0, 88.0, -330.0)
+	moon_disc.position = Vector3(-58.0, 55.0, -270.0)
 	moon_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	exterior.add_child(moon_disc)
 	var porch_light := OmniLight3D.new()
 	porch_light.position = Vector3(0, 4.6, -131.0)
 	porch_light.light_color = Color(1.0, 0.7, 0.4)
-	porch_light.light_energy = 4.2
+	porch_light.light_energy = 3.2
 	porch_light.omni_range = 22.0
 	porch_light.omni_attenuation = 1.3
 	exterior.add_child(porch_light)
 	moon = DirectionalLight3D.new()
-	moon.light_color = Color(0.52, 0.62, 0.95)
-	moon.light_energy = 1.15
+	moon.light_color = Color(0.42, 0.52, 0.88)
+	moon.light_energy = 0.62
 	moon.rotation_degrees = Vector3(-38, -28, 0)
 	moon.shadow_enabled = false
 	moon.visible = false
