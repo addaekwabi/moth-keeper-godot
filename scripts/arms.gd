@@ -2,6 +2,7 @@ extends Node
 
 var done := false
 var props_done := false
+var moth_done := false
 var inst: Node3D
 var base_pos := Vector3.ZERO
 var bob_t := 0.0
@@ -17,6 +18,11 @@ var last_ch := -1
 var ox := 0.0
 var wolf_cd := 0.0
 var wolf_t := 0.0
+var mskel: Skeleton3D
+var mobj: Node3D
+var mbase := {}
+var mb := {}
+var mt := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -54,6 +60,10 @@ func _process(delta: float) -> void:
 	if not props_done:
 		props_done = true
 		_spawn_props(cur)
+	if not moth_done:
+		moth_done = true
+		_upgrade_moth(cur)
+	_anim_moth(cur, delta)
 	if "mstate" in cur:
 		if str(cur.mstate) == "chase":
 			if chase.stream != null and not chase.playing:
@@ -91,6 +101,85 @@ func _process(delta: float) -> void:
 	var kick := Vector3(0.0, 0.06 * flinch, 0.05 * flinch)
 	(inst as Node3D).position = base_pos + sway + kick
 	(inst as Node3D).rotation.z = sin(t * 1.1) * 0.01 + flinch * 0.1
+
+func _find_skel(n: Node) -> Skeleton3D:
+	if n is Skeleton3D:
+		return n as Skeleton3D
+	for c in n.get_children():
+		var s := _find_skel(c)
+		if s != null:
+			return s
+	return null
+
+func _upgrade_moth(cur: Node) -> void:
+	if not ("moth" in cur):
+		return
+	var mo = cur.moth
+	if mo == null:
+		return
+	var p := "res://assets/moth/moth_rigged.glb"
+	if not ResourceLoader.exists(p):
+		return
+	var ps = load(p)
+	if ps == null:
+		return
+	var n = ps.instantiate()
+	if not (n is Node3D):
+		return
+	for c in mo.get_children():
+		if c is Node3D:
+			(c as Node3D).visible = false
+	(mo as Node3D).add_child(n)
+	mobj = n as Node3D
+	var box := _aabb(mobj, Transform3D.IDENTITY)
+	var md: float = max(box.size.x, max(box.size.y, box.size.z))
+	if md < 0.0001:
+		md = 1.0
+	var s: float = 1.75 / md
+	mobj.scale = Vector3(s, s, s)
+	var c: Vector3 = box.get_center() * s
+	mobj.position = Vector3(-c.x, -box.position.y * s, -c.z)
+	mskel = _find_skel(mobj)
+	if mskel == null:
+		return
+	for i in range(mskel.get_bone_count()):
+		mbase[i] = mskel.get_bone_pose_rotation(i)
+	for bn in ["LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "Spine", "Chest", "Head"]:
+		var bi: int = mskel.find_bone(bn)
+		if bi >= 0:
+			mb[bn] = bi
+	_pose_moth(0.0, false)
+
+func _bq(bone: String, axis: Vector3, ang: float) -> void:
+	if not mb.has(bone):
+		return
+	var bi: int = int(mb[bone])
+	var base: Quaternion = mbase[bi]
+	mskel.set_bone_pose_rotation(bi, base * Quaternion(axis, ang))
+
+func _pose_moth(t: float, chase_on: bool) -> void:
+	if mskel == null:
+		return
+	_bq("LeftUpperArm", Vector3(0, 0, 1), -1.05)
+	_bq("RightUpperArm", Vector3(0, 0, 1), 1.05)
+	_bq("LeftLowerArm", Vector3(0, 1, 0), 0.35)
+	_bq("RightLowerArm", Vector3(0, 1, 0), -0.35)
+	var sw: float = 0.28 if chase_on else 0.08
+	var sp: float = 7.5 if chase_on else 2.2
+	var a: float = sin(t * sp) * sw
+	_bq("LeftUpLeg", Vector3(1, 0, 0), a)
+	_bq("RightUpLeg", Vector3(1, 0, 0), -a)
+	_bq("LeftLeg", Vector3(1, 0, 0), -abs(a) * 0.5)
+	_bq("RightLeg", Vector3(1, 0, 0), -abs(a) * 0.5)
+	_bq("Spine", Vector3(0, 1, 0), sin(t * sp * 0.5) * sw * 0.5)
+	_bq("Head", Vector3(1, 0, 0), sin(t * 1.4) * 0.08)
+
+func _anim_moth(cur: Node, delta: float) -> void:
+	if mskel == null or mobj == null:
+		return
+	mt += delta
+	var chasing: bool = ("mstate" in cur) and str(cur.mstate) == "chase"
+	_pose_moth(mt, chasing)
 
 func _wolf(cur: Node, delta: float) -> void:
 	if not ("chapter" in cur):
