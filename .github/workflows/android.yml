@@ -17,12 +17,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply pending source patch
         run: |
-          curl -fsSL -o patch38.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch38.zip" && unzip -o -q patch38.zip scripts.patch || true
+          curl -fsSL -o patch39.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch39.zip" && unzip -o -q patch39.zip scripts.patch || true
           if [ -f scripts.patch ]; then
             patch -p1 --forward < scripts.patch || true
             rm -f scripts.patch
             sha256sum scripts/main.gd scripts/arms.gd
-            echo "42717cac83b26494e6c5f8c984a5b7e72c1153cb9112adfdb09795da25d6ed25  scripts/main.gd" | sha256sum -c -
+            echo "7999d042a5f47df8d29335207011a4b9e26f1ed1bc8a21396068a6de3e8ef94f  scripts/main.gd" | sha256sum -c -
             echo "0e3e26b034a2d2d4e7076506f67b153b3b114f5bcb460dc8ef4b5f51a3ce2bd4  scripts/arms.gd" | sha256sum -c -
             git add -A
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Apply source patch [skip ci]" || true
@@ -79,6 +79,12 @@ jobs:
           if grep -q "MK_NO_TORCH_MODEL" smoke.log; then echo "torch model missing"; exit 1; fi
           if ! grep -q "SMOKE_OK" smoke.log; then echo "smoke run did not finish all five chapters"; exit 1; fi
           echo "smoke: all five chapters passed"
+      - name: Playtest bot (real movement walkthrough)
+        continue-on-error: true
+        run: |
+          docker run --rm -v "$PWD":/project -w /project barichello/godot-ci:4.3 godot --headless --path . --quit-after 30000 -- --play > play.log 2>&1 || true
+          grep -E "BOT_|SCRIPT ERROR|Parse Error" play.log | head -160 || true
+          tail -5 play.log || true
       - name: Render screenshots (software GL)
         continue-on-error: true
         run: |
