@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      record:
+        description: Record gameplay video
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
@@ -73,6 +78,7 @@ jobs:
           tail -15 shots.log || true
           ls -la shots || true
       - name: Record gameplay video (software GL)
+        if: contains(github.event.head_commit.message, '[rec]') || (github.event_name == 'workflow_dispatch' && inputs.record == true)
         continue-on-error: true
         run: |
           mkdir -p movie && chmod 777 movie
