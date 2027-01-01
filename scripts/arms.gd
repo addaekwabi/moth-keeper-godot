@@ -202,34 +202,26 @@ func _aim_quat(sk: Skeleton3D, bone: String, dir_target: Vector3) -> Quaternion:
 	return qp.inverse() * qw * qp * qb0
 
 func _add_eyes() -> void:
-	if mskel == null:
+	if mobj == null:
 		return
-	var hb: int = mskel.find_bone("Head")
-	if hb < 0:
-		return
-	var ba := BoneAttachment3D.new()
-	mskel.add_child(ba)
-	ba.bone_idx = hb
-	var rest: Transform3D = mskel.get_bone_global_rest(hb)
-	var inv: Transform3D = rest.affine_inverse()
 	for sx in [-0.037, 0.037]:
 		var em := SphereMesh.new()
-		em.radius = 0.018
-		em.height = 0.036
+		em.radius = 0.014
+		em.height = 0.028
 		em.radial_segments = 10
 		em.rings = 5
 		var eye := MeshInstance3D.new()
 		eye.mesh = em
 		var mm := StandardMaterial3D.new()
 		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mm.albedo_color = Color(1.0, 0.6, 0.12)
+		mm.albedo_color = Color(1.0, 0.62, 0.14)
 		mm.emission_enabled = true
 		mm.emission = Color(1.0, 0.55, 0.1)
-		mm.emission_energy_multiplier = 2.4
+		mm.emission_energy_multiplier = 2.2
 		eye.material_override = mm
 		eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		ba.add_child(eye)
-		eye.position = inv * Vector3(float(sx), 0.878, 0.150)
+		mobj.add_child(eye)
+		eye.position = Vector3(float(sx), 0.878, 0.150)
 
 func _qo(pose: Dictionary, base: Dictionary, bm: Dictionary, bone: String, axis: Vector3, ang: float) -> void:
 	if not bm.has(bone):
@@ -400,8 +392,8 @@ func _upgrade_moth(cur: Node) -> void:
 				var m0 = mi2.mesh.surface_get_material(si)
 				if m0 is StandardMaterial3D:
 					var sm := (m0 as StandardMaterial3D).duplicate() as StandardMaterial3D
-					sm.albedo_color = Color(0.66, 0.62, 0.56)
-					sm.roughness = 0.92
+					sm.albedo_color = Color(0.82, 0.78, 0.7)
+					sm.roughness = 0.9
 					sm.metallic = 0.0
 					sm.metallic_specular = 0.2
 					mi2.set_surface_override_material(si, sm)

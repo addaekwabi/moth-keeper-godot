@@ -210,8 +210,10 @@ func _shot_run() -> void:
 		var dr: Node3D = spots[0][2]
 		dl.rotation.y = -1.9
 		dr.rotation.y = 1.9
-		player.position = Vector3(rt.position.x, 0.3, rt.position.z - 2.4)
-		yaw = PI
+		player.position = Vector3(rt.position.x + 0.35, 0.3, rt.position.z - 1.9)
+		var wdx: float = rt.position.x - player.position.x
+		var wdz: float = rt.position.z - player.position.z
+		yaw = atan2(-wdx, -wdz)
 		pitch = 0.0
 		player.rotation.y = yaw
 		state = "paused"
@@ -231,15 +233,16 @@ func _shot_run() -> void:
 		player.rotation.y = 0.0
 		await _shot_wait(2)
 	if moth != null:
-		moth.position = Vector3(0.0, 1.8, 7.3)
-	await _shot_wait(6)
+		moth.position = Vector3(0.0, 1.8, 7.7)
+		moth.look_at(Vector3(0.0, 1.8, 10.0), Vector3.UP)
+	state = "paused"
+	await _shot_wait(4)
 	await _shot_save("moth_close")
 	if moth != null:
 		moth.rotation.y += 1.15
-		state = "paused"
 		await _shot_wait(3)
 		await _shot_save("moth_side")
-		state = "playing"
+	state = "playing"
 	_auto_resume(1)
 	player.position = Vector3(60.3, 0.3, 8.0)
 	yaw = 0.0
@@ -255,13 +258,17 @@ func _shot_run() -> void:
 	player.rotation.y = 0.0
 	await _shot_wait(8)
 	await _shot_save("cellar_fuse")
-	player.position = Vector3(60.0, 0.3, 3.0)
+	hp = 100.0
+	hurt_t = 0.0
+	player.position = Vector3(60.0, 0.3, 1.6)
 	yaw = PI
 	player.rotation.y = yaw
 	if ar != null and "wolf" in ar and ar.wolf != null:
-		(ar.wolf as Node3D).position = Vector3(60.5, 0.0, -2.4)
-	await _shot_wait(10)
+		(ar.wolf as Node3D).position = Vector3(60.2, 0.0, 8.2)
+	await _shot_wait(7)
 	await _shot_save("wolf_chase")
+	hp = 100.0
+	hurt_t = 0.0
 	_auto_resume(2)
 	player.position = Vector3(120.3, 0.3, 6.0)
 	yaw = 0.0
@@ -277,7 +284,7 @@ func _shot_run() -> void:
 	player.rotation.y = 0.0
 	await _shot_wait(16)
 	await _shot_save("kitchen")
-	player.position = Vector3(187.4, 0.3, -2.5)
+	player.position = Vector3(187.4, 0.3, 0.2)
 	await _shot_wait(8)
 	await _shot_save("kitchen_phone")
 	_auto_resume(4)
@@ -693,8 +700,8 @@ func _build_attic(ox: float) -> void:
 	room_nodes[2] = {"node": ln, "pos": ln.position}
 
 func _build_kitchen(ox: float) -> void:
-	lamp(3, Vector3(ox, 2.8, 1.5), Color(1.0, 0.82, 0.55), 0.95, 8.0)
-	lamp(3, Vector3(ox - 5.5, 2.5, 3.5), Color(1.0, 0.75, 0.45), 0.9, 7.0)
+	lamp(3, Vector3(ox, 2.8, 1.5), Color(1.0, 0.82, 0.55), 1.15, 9.0)
+	lamp(3, Vector3(ox - 5.5, 2.5, 3.5), Color(1.0, 0.75, 0.45), 1.0, 8.0)
 	_wardrobe(3, Vector3(ox - 7.2, 0, 4.4), 90.0)
 	_wardrobe(3, Vector3(ox + 7.2, 0, -3.0), 270.0)
 	mdl("kitchenCabinet", Vector3(ox - 6.9, 0, -2.5), 1.0)
@@ -723,7 +730,7 @@ func _build_bath(ox: float) -> void:
 	mdl("toilet", Vector3(ox + 3.4, 0, -3.2), 0.9)
 	mdl("bathroomSink", Vector3(ox + 4.3, 0, 0.8), 0.9)
 	mdl("bathroomMirror", Vector3(ox + 4.7, 1.4, 0.8), 0.9)
-	var wm := emit_mat(Color(0.5, 0.65, 0.8), Color(0.45, 0.6, 0.85), 1.2, 0.3)
+	var wm := emit_mat(Color(0.28, 0.38, 0.52), Color(0.3, 0.45, 0.7), 0.5, 0.3)
 	var wn := Node3D.new()
 	wn.position = Vector3(ox, 1.8, -3.6)
 	add_child(wn)
@@ -1608,7 +1615,8 @@ func _open_settings() -> void:
 	settings_layer.visible = true
 	if state == "playing":
 		state = "paused"
-		pause_layer.get_meta("dim").visible = true
+	if pause_layer != null:
+		pause_layer.get_meta("dim").visible = false
 	if set_sens_slider != null:
 		set_sens_slider.grab_focus()
 
@@ -1616,6 +1624,8 @@ func _close_settings() -> void:
 	settings_open = false
 	settings_layer.visible = false
 	if state == "paused":
+		if pause_layer != null:
+			pause_layer.get_meta("dim").visible = true
 		if pres_btn != null:
 			pres_btn.grab_focus()
 	elif state == "menu":
