@@ -94,6 +94,10 @@ var bot_side_dir := 1.0
 var bot_use_t := 0.0
 var bot_t0 := 0.0
 var bot_hits := 0
+var bot_shot_q: Array = []
+var bot_shot_cd := 0.0
+var bot_retry_t := -1.0
+var bot_seen := {}
 var lamps: Array = []
 var waypoints: Array = []
 var wpi := 0
@@ -214,8 +218,14 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("--play"):
 		play_mode = true
 	if play_mode:
-		_start_game()
-		_begin_intro()
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots"))
+		if Engine.has_meta("mk_retry_ch"):
+			var rc1: int = int(Engine.get_meta("mk_retry_ch"))
+			Engine.remove_meta("mk_retry_ch")
+			_auto_resume(rc1)
+		else:
+			_start_game()
+			_begin_intro()
 		bot_last_pos = player.position
 	elif Engine.has_meta("mk_retry_ch"):
 		var rc: int = int(Engine.get_meta("mk_retry_ch"))
@@ -246,6 +256,7 @@ func _shot_run() -> void:
 	card_a = 0.0
 	hud.visible = true
 	_auto_resume(0)
+	card_a = 0.0
 	yaw = 0.0
 	pitch = 0.0
 	player.rotation.y = 0.0
@@ -408,14 +419,15 @@ func _shot_run() -> void:
 	pitch = 0.0
 	if sub_label != null:
 		sub_label.visible = true
-	player.position = Vector3(0.0, 0.3, 10.6)
+	player.position = Vector3(0.0, 0.3, 12.8)
 	yaw = 0.0
-	pitch = 0.06
+	pitch = -0.24
 	player.rotation.y = 0.0
-	cam.fov = 56.0
+	cam.fov = 42.0
+	cam.rotation.x = -0.24
 	if moth != null:
-		moth.position = Vector3(0.0, 1.72, 9.5)
-		moth.look_at(Vector3(0.0, 1.72, 10.6), Vector3.UP)
+		moth.position = Vector3(0.0, 1.5, 9.3)
+		moth.look_at(Vector3(0.0, 1.5, 12.8), Vector3.UP)
 	state = "paused"
 	if ar4 != null and not ("moth_bill_on" in ar4 and ar4.moth_bill_on) and "moth_static" in ar4 and ar4.moth_static != null and "moth_meshes" in ar4 and ar4.moth_meshes.has("reach"):
 		(ar4.moth_static as MeshInstance3D).mesh = ar4.moth_meshes["reach"]
@@ -433,6 +445,7 @@ func _shot_run() -> void:
 	await _shot_save("cine_grab")
 	red.color = Color(0.6, 0.02, 0.08, 0.0)
 	cam.fov = 74.0
+	cam.rotation.x = 0.0
 	hud.visible = true
 	if grab_arm and ar4 != null:
 		ar4.inst.visible = true
@@ -2798,6 +2811,8 @@ func _end_game(won: bool) -> void:
 	if state == "dead" or state == "won":
 		return
 	state = "won" if won else "dead"
+	if play_mode and not won:
+		_bot_want("bot_death")
 	end_title.text = "YOU ESCAPED" if won else "CAUGHT"
 	if won:
 		end_body.text = "She stops where the gate lamps begin, and calls a name that is not yours.\n\nIn the car, Kofi sleeps with the cabin light on. A moth taps at his window the whole way home."
@@ -3033,6 +3048,12 @@ func _los(from: Vector3, to: Vector3) -> bool:
 	var hit := space.intersect_ray(q)
 	return hit.is_empty()
 
+func _bot_want(nm: String) -> void:
+	if bot_seen.has("shot_" + nm):
+		return
+	bot_seen["shot_" + nm] = true
+	bot_shot_q.append(nm)
+
 func _bot_use_now() -> void:
 	bot_use_t = 0.0
 	use_held = true
@@ -3041,11 +3062,24 @@ func _bot_use_now() -> void:
 
 func _bot_tick(delta: float) -> void:
 	bot_t0 += delta
+	bot_shot_cd -= delta
+	if bot_shot_cd <= 0.0 and bot_shot_q.size() > 0:
+		var nm0: String = bot_shot_q.pop_front()
+		bot_shot_cd = 0.5
+		_shot_save(nm0)
+	if bot_retry_t >= 0.0:
+		bot_retry_t -= delta
+		if bot_retry_t < 0.0:
+			_retry_chapter()
+		return
+	if bot_t0 < 1.2:
+		_bot_want("bot_spawn")
 	if bot_t0 > 480.0:
 		print("BOT_TIMEOUT ch=" + str(chapter) + " state=" + state + " obj_done=" + str(obj_done) + " pos=(" + str(snappedf(player.position.x, 0.1)) + "," + str(snappedf(player.position.z, 0.1)) + ")")
 		get_tree().quit()
 		return
 	if state == "won":
+		_bot_want("bot_win")
 		print("BOT_COMPLETE chapters=5 secs=" + str(int(bot_t0)) + " hits=" + str(bot_hits))
 		get_tree().quit()
 		return
@@ -3073,6 +3107,8 @@ func _bot_tick(delta: float) -> void:
 			if bot_i < 2:
 				bot_i += 1
 		var dd0: float = Vector2(player.position.x - EX_DOOR.x, player.position.z - EX_DOOR.z).length()
+		if dd0 < 3.6:
+			_bot_want("bot_door")
 		if dd0 < 3.2:
 			bot_use_t += delta
 			if bot_use_t > 0.3:
@@ -3081,6 +3117,29 @@ func _bot_tick(delta: float) -> void:
 			bot_use_t = 0.0
 	elif state == "playing":
 		var o: String = room_obj[chapter]
+		if not bot_seen.has("ch" + str(chapter)):
+			bot_seen["ch" + str(chapter)] = true
+			_bot_want("bot_ch" + str(chapter + 1))
+			if chapter == 0:
+				_toggle_pause()
+				_open_settings()
+				_close_settings()
+				_toggle_pause()
+				for kq in range(6):
+					_use()
+				print("BOT_CHK probe_pause_settings_spamuse state=" + str(state) + " ch=" + str(chapter) + " hiding=" + str(hiding))
+		if obj_done and not bot_seen.has("obj" + str(chapter)):
+			bot_seen["obj" + str(chapter)] = true
+			_bot_want("bot_obj" + str(chapter + 1))
+		if chapter < 4 and door_opened(chapter) and not bot_seen.has("ex" + str(chapter)):
+			bot_seen["ex" + str(chapter)] = true
+			_bot_want("bot_exit" + str(chapter + 1))
+		if chapter == 1 and not Engine.has_meta("bot_death_done"):
+			Engine.set_meta("bot_death_done", true)
+			_end_game(false)
+			_bot_want("bot_death")
+			bot_retry_t = 1.0
+			return
 		if not obj_done:
 			var nd = null
 			if chapter >= 0 and chapter < room_nodes.size():
