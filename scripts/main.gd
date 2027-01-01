@@ -23,6 +23,15 @@ const LINES := {
 	"e2": "Don't tell Mum I was scared."
 }
 
+const CHAPTER_TITLES := ["Chapter 1 — The Library", "Chapter 2 — The Cellar", "Chapter 3 — The Attic", "Chapter 4 — The Kitchen", "Chapter 5 — The Bathroom"]
+const CHAPTER_LINES := [
+	"Dust, old paper, and something that breathes above the shelves.",
+	"The fuse box hums behind the pillars. Something else is down here.",
+	"Old beams. Her lantern still burns — she never lets it go out.",
+	"A phone on the wall. She knows you are here.",
+	"Cold tile, one small window. It is the way out."
+]
+const CFG_PATH := "user://settings.cfg"
 var state := "menu"
 var chapter := 0
 var yaw := 0.0
@@ -80,6 +89,29 @@ var smoke_mode := false
 var smoke_step := 0
 var smoke_hide := false
 var shot_mode := false
+var pres_btn: Button
+var pset_btn: Button
+var prestart_btn: Button
+var settings_layer: CanvasLayer
+var settings_open := false
+var set_sens_slider: HSlider
+var set_master_slider: HSlider
+var set_music_slider: HSlider
+var set_invert_btn: CheckButton
+var set_smooth_btn: CheckButton
+var trans_layer: CanvasLayer
+var trans_dim: ColorRect
+var trans_title: Label
+var trans_sub: Label
+var trans_t := 0.0
+var cfg := ConfigFile.new()
+var set_sens := 1.0
+var set_master := 0.9
+var set_music := 0.8
+var set_invert := false
+var set_smooth := true
+var look_acc := Vector2.ZERO
+var _crouch_latched := false
 var joy_base: ColorRect
 var joy_knob: ColorRect
 var sub_layer: CanvasLayer
@@ -130,6 +162,7 @@ const RM := [
 ]
 
 func _ready() -> void:
+	_load_settings()
 	_env()
 	_player()
 	_moth()
@@ -173,6 +206,18 @@ func _shot_run() -> void:
 	await _shot_save("library")
 	if spots.size() > 0:
 		var rt: Node3D = spots[0][0]
+		var dl: Node3D = spots[0][1]
+		var dr: Node3D = spots[0][2]
+		dl.rotation.y = -1.9
+		dr.rotation.y = 1.9
+		player.position = Vector3(rt.position.x, 0.3, rt.position.z - 2.4)
+		yaw = PI
+		pitch = 0.0
+		player.rotation.y = yaw
+		state = "paused"
+		await _shot_wait(4)
+		await _shot_save("wardrobe_open")
+		state = "playing"
 		player.position = rt.position + Vector3(0, 0.3, 0)
 		await _shot_wait(2)
 		_use()
@@ -186,7 +231,7 @@ func _shot_run() -> void:
 		player.rotation.y = 0.0
 		await _shot_wait(2)
 	if moth != null:
-		moth.position = Vector3(0.5, 1.8, 7.5)
+		moth.position = Vector3(0.0, 1.8, 7.3)
 	await _shot_wait(6)
 	await _shot_save("moth_close")
 	if moth != null:
@@ -205,24 +250,54 @@ func _shot_run() -> void:
 		(ar.wolf as Node3D).position = Vector3(59.4, 0.0, 2.6)
 	await _shot_wait(8)
 	await _shot_save("cellar_wolf")
+	player.position = Vector3(50.6, 0.3, -7.1)
+	yaw = 0.0
+	player.rotation.y = 0.0
+	await _shot_wait(8)
+	await _shot_save("cellar_fuse")
+	player.position = Vector3(60.0, 0.3, 3.0)
+	yaw = PI
+	player.rotation.y = yaw
+	if ar != null and "wolf" in ar and ar.wolf != null:
+		(ar.wolf as Node3D).position = Vector3(60.5, 0.0, -2.4)
+	await _shot_wait(10)
+	await _shot_save("wolf_chase")
 	_auto_resume(2)
 	player.position = Vector3(120.3, 0.3, 6.0)
 	yaw = 0.0
 	player.rotation.y = 0.0
 	await _shot_wait(16)
 	await _shot_save("attic")
+	player.position = Vector3(122.6, 0.3, 4.5)
+	await _shot_wait(8)
+	await _shot_save("attic_lantern")
 	_auto_resume(3)
 	player.position = Vector3(180.3, 0.3, 4.8)
 	yaw = 0.0
 	player.rotation.y = 0.0
 	await _shot_wait(16)
 	await _shot_save("kitchen")
+	player.position = Vector3(187.4, 0.3, -2.5)
+	await _shot_wait(8)
+	await _shot_save("kitchen_phone")
 	_auto_resume(4)
 	player.position = Vector3(240.3, 0.3, 2.6)
 	yaw = 0.0
 	player.rotation.y = 0.0
 	await _shot_wait(16)
 	await _shot_save("bathroom")
+	player.position = Vector3(240.0, 0.3, -1.2)
+	await _shot_wait(8)
+	await _shot_save("bathroom_window")
+	_toggle_pause()
+	await _shot_wait(3)
+	await _shot_save("pause")
+	_open_settings()
+	await _shot_wait(3)
+	await _shot_save("settings")
+	_close_settings()
+	_toggle_pause()
+	state = "playing"
 	_end_game(false)
 	await _shot_wait(8)
 	await _shot_save("caught")
@@ -457,15 +532,16 @@ func _build_room(idx: int) -> void:
 	var dn := Node3D.new()
 	dn.position = Vector3(ox, 0.0, r["doorz"])
 	add_child(dn)
-	var dframe := mat(Color(0.15, 0.1, 0.065), 0.85, "wood_c.jpg", Vector3(1, 1, 1), "wood_n.jpg")
-	prop(Vector3(0.24, 3.6, 0.4), Vector3(-1.32, 1.8, 0.02), dframe, dn)
-	prop(Vector3(0.24, 3.6, 0.4), Vector3(1.32, 1.8, 0.02), dframe, dn)
-	prop(Vector3(2.88, 0.3, 0.4), Vector3(0, 3.35, 0.02), dframe, dn)
-	prop(Vector3(2.4, 3.2, 0.24), Vector3(0, 1.6, 0), dm, dn)
-	prop(Vector3(2.1, 0.16, 0.06), Vector3(0, 2.7, 0.14), dframe, dn)
-	prop(Vector3(2.1, 0.16, 0.06), Vector3(0, 0.55, 0.14), dframe, dn)
-	prop(Vector3(1.5, 0.16, 0.08), Vector3(0, 3.35, 0.26), emit_mat(Color(0.1, 0.3, 0.15), Color(0.22, 0.95, 0.42), 1.1, 0.4), dn)
-	prop(Vector3(0.1, 0.1, 0.3), Vector3(0.85, 1.45, 0.16), mat(Color(0.8, 0.66, 0.32), 0.3, "", Vector3.ONE, "", 0.85), dn)
+	if idx < 4:
+		var dframe := mat(Color(0.15, 0.1, 0.065), 0.85, "wood_c.jpg", Vector3(1, 1, 1), "wood_n.jpg")
+		prop(Vector3(0.24, 3.6, 0.4), Vector3(-1.32, 1.8, 0.02), dframe, dn)
+		prop(Vector3(0.24, 3.6, 0.4), Vector3(1.32, 1.8, 0.02), dframe, dn)
+		prop(Vector3(2.88, 0.3, 0.4), Vector3(0, 3.35, 0.02), dframe, dn)
+		prop(Vector3(2.4, 3.2, 0.24), Vector3(0, 1.6, 0), dm, dn)
+		prop(Vector3(2.1, 0.16, 0.06), Vector3(0, 2.7, 0.14), dframe, dn)
+		prop(Vector3(2.1, 0.16, 0.06), Vector3(0, 0.55, 0.14), dframe, dn)
+		prop(Vector3(1.5, 0.16, 0.08), Vector3(0, 3.35, 0.26), emit_mat(Color(0.1, 0.3, 0.15), Color(0.22, 0.95, 0.42), 1.1, 0.4), dn)
+		prop(Vector3(0.1, 0.1, 0.3), Vector3(0.85, 1.45, 0.16), mat(Color(0.8, 0.66, 0.32), 0.3, "", Vector3.ONE, "", 0.85), dn)
 	room_doors.append(dn)
 	if idx == 0:
 		_build_library(ox)
@@ -1044,6 +1120,15 @@ func _audio() -> void:
 	voice.volume_db = -2.0
 	add_child(voice)
 	voice.finished.connect(_line_finished)
+	var mi := AudioServer.get_bus_index("Music")
+	if mi < 0:
+		AudioServer.add_bus()
+		mi = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(mi, "Music")
+		AudioServer.set_bus_send(mi, "Master")
+	music.bus = "Music"
+	heart.bus = "Music"
+	_apply_settings()
 
 func _mk(path: String, db: float, loop: bool) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
@@ -1242,20 +1327,14 @@ func _ui() -> void:
 	ptitle.add_theme_font_size_override("font_size", 54)
 	ptitle.add_theme_color_override("font_color", Color(0.95, 0.9, 0.77))
 	pbox.add_child(ptitle)
-	var pres := Button.new()
-	pres.text = "RESUME"
-	pres.custom_minimum_size = Vector2(340, 68)
-	pres.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	pres.add_theme_font_size_override("font_size", 24)
-	pres.pressed.connect(_toggle_pause)
-	pbox.add_child(pres)
-	var pquit := Button.new()
-	pquit.text = "QUIT"
-	pquit.custom_minimum_size = Vector2(340, 68)
-	pquit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	pquit.add_theme_font_size_override("font_size", 24)
+	pres_btn = _menu_button("RESUME", pbox, 26)
+	pres_btn.pressed.connect(_toggle_pause)
+	pset_btn = _menu_button("SETTINGS", pbox, 22)
+	pset_btn.pressed.connect(_open_settings)
+	prestart_btn = _menu_button("RESTART CHAPTER", pbox, 22)
+	prestart_btn.pressed.connect(_pause_restart)
+	var pquit := _menu_button("QUIT", pbox, 20)
 	pquit.pressed.connect(func() -> void: get_tree().quit())
-	pbox.add_child(pquit)
 	end_layer = CanvasLayer.new()
 	end_layer.layer = 12
 	add_child(end_layer)
@@ -1344,35 +1423,220 @@ func _ui() -> void:
 	var mtitle := Label.new()
 	mtitle.text = "THE MOTH KEEPER"
 	mtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mtitle.add_theme_font_size_override("font_size", 58)
-	mtitle.add_theme_color_override("font_color", Color(0.95, 0.9, 0.77))
+	mtitle.add_theme_font_size_override("font_size", 74)
+	mtitle.add_theme_color_override("font_color", Color(0.96, 0.91, 0.78))
 	mbox.add_child(mtitle)
+	var mline := ColorRect.new()
+	mline.color = Color(0.62, 0.5, 0.34, 0.9)
+	mline.custom_minimum_size = Vector2(420, 3)
+	mline.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	mbox.add_child(mline)
 	var msub := Label.new()
 	msub.text = "One night. One house. Keep the light."
 	msub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	msub.add_theme_font_size_override("font_size", 20)
-	msub.add_theme_color_override("font_color", Color(0.72, 0.6, 0.45))
+	msub.add_theme_font_size_override("font_size", 22)
+	msub.add_theme_color_override("font_color", Color(0.78, 0.66, 0.5))
 	mbox.add_child(msub)
-	play_btn = Button.new()
-	play_btn.text = "PLAY"
-	play_btn.custom_minimum_size = Vector2(360, 76)
-	play_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	play_btn.add_theme_font_size_override("font_size", 28)
+	play_btn = _menu_button("PLAY", mbox, 30)
+	play_btn.custom_minimum_size = Vector2(380, 78)
 	play_btn.pressed.connect(_start_game)
-	mbox.add_child(play_btn)
-	var mquit := Button.new()
-	mquit.text = "QUIT"
-	mquit.custom_minimum_size = Vector2(360, 64)
-	mquit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	mquit.add_theme_font_size_override("font_size", 22)
+	var mset := _menu_button("SETTINGS", mbox, 22)
+	mset.pressed.connect(_open_settings)
+	var mquit := _menu_button("QUIT", mbox, 20)
 	mquit.pressed.connect(func() -> void: get_tree().quit())
-	mbox.add_child(mquit)
 	var mhelp := Label.new()
-	mhelp.text = "WASD move · Shift run · C crouch · F torch · E use · Esc pause\nTouch: left half joystick, right half look. She hears you run. Hide in wardrobes."
+	mhelp.text = "WASD move · Shift run · C crouch · F torch · E use · Esc pause\nGamepad: left stick move · right stick look · A use · X torch · B crouch · Y run · Start pause\nTouch: left half joystick, right half look. She hears you run. Hide in wardrobes."
 	mhelp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mhelp.add_theme_font_size_override("font_size", 15)
 	mhelp.add_theme_color_override("font_color", Color(0.6, 0.58, 0.66))
 	mbox.add_child(mhelp)
+	var mver := Label.new()
+	mver.text = "v1.0 · a Pally build"
+	mver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mver.add_theme_font_size_override("font_size", 13)
+	mver.add_theme_color_override("font_color", Color(0.42, 0.4, 0.48))
+	mbox.add_child(mver)
+	_build_settings_ui()
+	_build_trans_ui()
+
+func _menu_button(txt: String, parent: Control, fs: int) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.custom_minimum_size = Vector2(360, 64)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.add_theme_font_size_override("font_size", fs)
+	parent.add_child(b)
+	return b
+
+func _build_settings_ui() -> void:
+	settings_layer = CanvasLayer.new()
+	settings_layer.layer = 15
+	add_child(settings_layer)
+	var sdim := ColorRect.new()
+	sdim.color = Color(0.02, 0.01, 0.03, 0.94)
+	sdim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	settings_layer.add_child(sdim)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 20)
+	sdim.add_child(box)
+	var ttl := Label.new()
+	ttl.text = "SETTINGS"
+	ttl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ttl.add_theme_font_size_override("font_size", 48)
+	ttl.add_theme_color_override("font_color", Color(0.95, 0.9, 0.77))
+	box.add_child(ttl)
+	set_sens_slider = _slider_row(box, "Look sensitivity", 0.3, 2.5, 0.05, set_sens)
+	set_sens_slider.value_changed.connect(func(v: float) -> void:
+		set_sens = v
+		_save_settings())
+	set_master_slider = _slider_row(box, "Master volume", 0.0, 1.0, 0.01, set_master)
+	set_master_slider.value_changed.connect(func(v: float) -> void:
+		set_master = v
+		_apply_settings()
+		_save_settings())
+	set_music_slider = _slider_row(box, "Music volume", 0.0, 1.0, 0.01, set_music)
+	set_music_slider.value_changed.connect(func(v: float) -> void:
+		set_music = v
+		_apply_settings()
+		_save_settings())
+	set_invert_btn = _check_row(box, "Invert look (Y)", set_invert)
+	set_invert_btn.toggled.connect(func(on: bool) -> void:
+		set_invert = on
+		_save_settings())
+	set_smooth_btn = _check_row(box, "Smooth look (damping)", set_smooth)
+	set_smooth_btn.toggled.connect(func(on: bool) -> void:
+		set_smooth = on
+		_save_settings())
+	var back := _menu_button("BACK", box, 22)
+	back.pressed.connect(_close_settings)
+	settings_layer.visible = false
+
+func _slider_row(parent: Control, label_text: String, mn: float, mx: float, step: float, val: float) -> HSlider:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 18)
+	parent.add_child(row)
+	var l := Label.new()
+	l.text = label_text
+	l.custom_minimum_size = Vector2(260, 0)
+	l.add_theme_font_size_override("font_size", 20)
+	l.add_theme_color_override("font_color", Color(0.88, 0.84, 0.74))
+	row.add_child(l)
+	var sl := HSlider.new()
+	sl.min_value = mn
+	sl.max_value = mx
+	sl.step = step
+	sl.value = val
+	sl.custom_minimum_size = Vector2(340, 36)
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(sl)
+	return sl
+
+func _check_row(parent: Control, label_text: String, on: bool) -> CheckButton:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 18)
+	parent.add_child(row)
+	var l := Label.new()
+	l.text = label_text
+	l.custom_minimum_size = Vector2(260, 0)
+	l.add_theme_font_size_override("font_size", 20)
+	l.add_theme_color_override("font_color", Color(0.88, 0.84, 0.74))
+	row.add_child(l)
+	var c := CheckButton.new()
+	c.button_pressed = on
+	c.custom_minimum_size = Vector2(120, 40)
+	row.add_child(c)
+	return c
+
+func _build_trans_ui() -> void:
+	trans_layer = CanvasLayer.new()
+	trans_layer.layer = 15
+	add_child(trans_layer)
+	trans_dim = ColorRect.new()
+	trans_dim.color = Color(0.02, 0.01, 0.03, 0.0)
+	trans_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	trans_layer.add_child(trans_dim)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 14)
+	trans_dim.add_child(box)
+	trans_title = Label.new()
+	trans_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	trans_title.add_theme_font_size_override("font_size", 46)
+	trans_title.add_theme_color_override("font_color", Color(0.95, 0.9, 0.77))
+	box.add_child(trans_title)
+	trans_sub = Label.new()
+	trans_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	trans_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	trans_sub.custom_minimum_size = Vector2(760, 0)
+	trans_sub.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	trans_sub.add_theme_font_size_override("font_size", 20)
+	trans_sub.add_theme_color_override("font_color", Color(0.8, 0.76, 0.68))
+	box.add_child(trans_sub)
+	trans_layer.visible = false
+
+func _load_settings() -> void:
+	var e := cfg.load(CFG_PATH)
+	if e == OK:
+		set_sens = float(cfg.get_value("input", "sens", 1.0))
+		set_invert = bool(cfg.get_value("input", "invert_y", false))
+		set_smooth = bool(cfg.get_value("input", "smooth", true))
+		set_master = float(cfg.get_value("audio", "master", 0.9))
+		set_music = float(cfg.get_value("audio", "music", 0.8))
+	_apply_settings()
+
+func _save_settings() -> void:
+	cfg.set_value("input", "sens", set_sens)
+	cfg.set_value("input", "invert_y", set_invert)
+	cfg.set_value("input", "smooth", set_smooth)
+	cfg.set_value("audio", "master", set_master)
+	cfg.set_value("audio", "music", set_music)
+	cfg.save(CFG_PATH)
+
+func _apply_settings() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, set_master)))
+	var mi := AudioServer.get_bus_index("Music")
+	if mi >= 0:
+		AudioServer.set_bus_volume_db(mi, linear_to_db(maxf(0.0001, set_music)))
+
+func _open_settings() -> void:
+	settings_open = true
+	settings_layer.visible = true
+	if state == "playing":
+		state = "paused"
+		pause_layer.get_meta("dim").visible = true
+	if set_sens_slider != null:
+		set_sens_slider.grab_focus()
+
+func _close_settings() -> void:
+	settings_open = false
+	settings_layer.visible = false
+	if state == "paused":
+		if pres_btn != null:
+			pres_btn.grab_focus()
+	elif state == "menu":
+		if play_btn != null:
+			play_btn.grab_focus()
+
+func _pause_restart() -> void:
+	pause_layer.get_meta("dim").visible = false
+	_retry_chapter()
+
+func _start_transition(i: int) -> void:
+	if trans_layer == null:
+		return
+	trans_title.text = CHAPTER_TITLES[clampi(i, 0, 4)]
+	trans_sub.text = CHAPTER_LINES[clampi(i, 0, 4)]
+	trans_t = 0.0
+	trans_dim.color = Color(0.02, 0.01, 0.03, 0.0)
+	trans_title.modulate.a = 0.0
+	trans_sub.modulate.a = 0.0
+	trans_layer.visible = true
+	state = "trans"
 
 func _say(s: String) -> void:
 	msg_label.text = s
@@ -1381,6 +1645,10 @@ func _say(s: String) -> void:
 func _show_menu() -> void:
 	state = "menu"
 	menu_layer.visible = true
+	if trans_layer != null:
+		trans_layer.visible = false
+	if settings_layer != null:
+		settings_layer.visible = false
 	if hud != null:
 		hud.visible = false
 	if exterior != null:
@@ -1535,6 +1803,10 @@ func _enter_chapter(i: int) -> void:
 		obj_label.text = "Climb out the window"
 		_say("Chapter 5 — The Bathroom. The window is the way out.")
 		_speak("k3")
+	if smoke_mode or shot_mode:
+		state = "playing"
+	else:
+		_start_transition(i)
 
 func _toggle_run() -> void:
 	sprint_tog = not sprint_tog
@@ -1554,14 +1826,20 @@ func _toggle_torch() -> void:
 		torch.visible = torch_on
 
 func _toggle_pause() -> void:
+	if settings_open:
+		_close_settings()
+		return
 	if state == "playing":
 		state = "paused"
 		pause_layer.get_meta("dim").visible = true
 		if not OS.has_feature("mobile"):
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if pres_btn != null:
+			pres_btn.grab_focus()
 	elif state == "paused":
 		state = "playing"
 		pause_layer.get_meta("dim").visible = false
+		get_viewport().gui_release_focus()
 		if not OS.has_feature("mobile"):
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -1712,15 +1990,25 @@ func _hide_exit() -> void:
 	dr.rotation.y = 1.9
 
 func _unhandled_input(event: InputEvent) -> void:
+	if settings_open and event.is_action_pressed("ui_cancel"):
+		_close_settings()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and state == "playing" and not hiding:
-		yaw -= event.relative.x * 0.0022
-		pitch = clamp(pitch - event.relative.y * 0.0022, -1.25, 1.25)
+		if set_smooth:
+			look_acc += event.relative
+		else:
+			yaw -= event.relative.x * 0.0022 * set_sens
+			pitch = clamp(pitch - event.relative.y * 0.0022 * set_sens * (-1.0 if set_invert else 1.0), -1.25, 1.25)
 	elif event is InputEventMouseButton and event.pressed:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and state == "playing":
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event is InputEventKey and event.pressed:
 		if event.keycode == KEY_ESCAPE:
-			_toggle_pause()
+			if settings_open:
+				_close_settings()
+			else:
+				_toggle_pause()
 		elif event.keycode == KEY_F:
 			_toggle_torch()
 		elif event.keycode == KEY_E:
@@ -1843,10 +2131,28 @@ func _smoke_tick() -> void:
 func _process(delta: float) -> void:
 	if smoke_mode:
 		_smoke_tick()
+	if state == "trans":
+		trans_t += delta
+		var ta := 0.0
+		if trans_t < 0.3:
+			ta = trans_t / 0.3
+		elif trans_t < 1.0:
+			ta = 1.0
+		else:
+			ta = clampf(1.0 - (trans_t - 1.0) / 0.45, 0.0, 1.0)
+		trans_dim.color.a = ta
+		trans_title.modulate.a = ta
+		trans_sub.modulate.a = ta
+		if trans_t >= 1.5:
+			trans_layer.visible = false
+			state = "playing"
+		return
 	if Input.is_joy_button_pressed(0, JOY_BUTTON_START):
 		if not _start_latched:
 			_start_latched = true
-			if state == "menu":
+			if settings_open:
+				_close_settings()
+			elif state == "menu":
 				_start_game()
 			elif state == "card":
 				_begin_intro()
@@ -1889,6 +2195,14 @@ func _process(delta: float) -> void:
 		var l = e[0]
 		if is_instance_valid(l):
 			(l as OmniLight3D).light_energy = float(e[1]) * (0.86 + 0.1 * sin(t * 9.0 + float(e[2])) + 0.05 * sin(t * 23.0 + float(e[2]) * 2.0))
+	if set_smooth and not hiding:
+		if look_acc.length_squared() > 0.0001:
+			var ls: Vector2 = look_acc * clampf(delta * 16.0, 0.0, 1.0)
+			look_acc -= ls
+			yaw -= ls.x * 0.0022 * set_sens
+			pitch = clamp(pitch - ls.y * 0.0022 * set_sens * (-1.0 if set_invert else 1.0), -1.25, 1.25)
+	else:
+		look_acc = Vector2.ZERO
 	var moving := Vector2(vel.x, vel.z).length() > 0.5
 	var want_sprint := sprint_tog or Input.is_key_pressed(KEY_SHIFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_STICK)
 	if want_sprint and moving and stamina > 1.0 and not crouching:
@@ -1914,15 +2228,21 @@ func _process(delta: float) -> void:
 		var rx := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
 		var ry := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
 		if abs(rx) > 0.15:
-			yaw -= rx * 2.4 * delta
+			yaw -= rx * 2.4 * delta * set_sens
 		if abs(ry) > 0.15:
-			pitch = clamp(pitch - ry * 1.8 * delta, -1.25, 1.25)
+			pitch = clamp(pitch - ry * 1.8 * delta * set_sens * (-1.0 if set_invert else 1.0), -1.25, 1.25)
 		if Input.is_joy_button_pressed(0, JOY_BUTTON_X):
 			if not _torch_latched:
 				_torch_latched = true
 				_toggle_torch()
 		else:
 			_torch_latched = false
+		if Input.is_joy_button_pressed(0, JOY_BUTTON_B):
+			if not _crouch_latched:
+				_crouch_latched = true
+				_toggle_crouch()
+		else:
+			_crouch_latched = false
 		if Input.is_joy_button_pressed(0, JOY_BUTTON_A):
 			if not _use_latched:
 				_use_latched = true

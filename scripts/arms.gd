@@ -29,6 +29,12 @@ var moth_hit := 0.0
 var moth_prev_cd := 0.0
 var scene_ref: Node
 var glow: OmniLight3D
+var moth_arm_l := Quaternion.IDENTITY
+var moth_arm_r := Quaternion.IDENTITY
+var moth_arm_l_atk := Quaternion.IDENTITY
+var moth_arm_r_atk := Quaternion.IDENTITY
+var moth_fore_l := Quaternion.IDENTITY
+var moth_fore_r := Quaternion.IDENTITY
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -156,6 +162,75 @@ func _setup_skel(sk: Skeleton3D, names: Array, base: Dictionary, bm: Dictionary)
 		if bi >= 0:
 			bm[bn] = bi
 
+func _arm_side(sk: Skeleton3D, bone: String) -> float:
+	var bi: int = sk.find_bone(bone)
+	if bi < 0:
+		return 1.0
+	for k in range(sk.get_bone_count()):
+		if sk.get_bone_parent(k) == bi:
+			var d: Vector3 = sk.get_bone_global_rest(k).origin - sk.get_bone_global_rest(bi).origin
+			return 1.0 if d.x >= 0.0 else -1.0
+	return 1.0
+
+func _aim_quat(sk: Skeleton3D, bone: String, dir_target: Vector3) -> Quaternion:
+	var bi: int = sk.find_bone(bone)
+	if bi < 0:
+		return Quaternion.IDENTITY
+	var ci: int = -1
+	for k in range(sk.get_bone_count()):
+		if sk.get_bone_parent(k) == bi:
+			ci = k
+			break
+	if ci < 0:
+		return Quaternion.IDENTITY
+	var gb: Transform3D = sk.get_bone_global_rest(bi)
+	var gc: Transform3D = sk.get_bone_global_rest(ci)
+	var cur: Vector3 = gc.origin - gb.origin
+	if cur.length() < 0.0001:
+		return Quaternion.IDENTITY
+	cur = cur.normalized()
+	var tgt: Vector3 = dir_target.normalized()
+	var ax: Vector3 = cur.cross(tgt)
+	var qw := Quaternion.IDENTITY
+	if ax.length() > 0.00001:
+		qw = Quaternion(ax.normalized(), cur.angle_to(tgt))
+	var qp := Quaternion.IDENTITY
+	var pi: int = sk.get_bone_parent(bi)
+	if pi >= 0:
+		qp = sk.get_bone_global_rest(pi).basis.orthonormalized().get_rotation_quaternion()
+	var qb0: Quaternion = sk.get_bone_rest(bi).basis.get_rotation_quaternion()
+	return qp.inverse() * qw * qp * qb0
+
+func _add_eyes() -> void:
+	if mskel == null:
+		return
+	var hb: int = mskel.find_bone("Head")
+	if hb < 0:
+		return
+	var ba := BoneAttachment3D.new()
+	mskel.add_child(ba)
+	ba.bone_idx = hb
+	var rest: Transform3D = mskel.get_bone_global_rest(hb)
+	var inv: Transform3D = rest.affine_inverse()
+	for sx in [-0.037, 0.037]:
+		var em := SphereMesh.new()
+		em.radius = 0.018
+		em.height = 0.036
+		em.radial_segments = 10
+		em.rings = 5
+		var eye := MeshInstance3D.new()
+		eye.mesh = em
+		var mm := StandardMaterial3D.new()
+		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mm.albedo_color = Color(1.0, 0.6, 0.12)
+		mm.emission_enabled = true
+		mm.emission = Color(1.0, 0.55, 0.1)
+		mm.emission_energy_multiplier = 2.4
+		eye.material_override = mm
+		eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ba.add_child(eye)
+		eye.position = inv * Vector3(float(sx), 0.878, 0.150)
+
 func _qo(pose: Dictionary, base: Dictionary, bm: Dictionary, bone: String, axis: Vector3, ang: float) -> void:
 	if not bm.has(bone):
 		return
@@ -183,15 +258,17 @@ func _moth_pose(t: float, mode: int, atk: float) -> Dictionary:
 	var breath: float = sin(ph * 2.0) * 0.04
 	if atk > 0.001:
 		var k: float = clampf(atk, 0.0, 1.0)
-		_qo(pose, mbase, mb, "LeftUpperArm", Vector3(1, 0, 0), -0.45 * k)
-		_qo(pose, mbase, mb, "RightUpperArm", Vector3(1, 0, 0), -0.45 * k)
-		_qo(pose, mbase, mb, "LeftLowerArm", Vector3(0, 1, 0), 0.4 * k)
-		_qo(pose, mbase, mb, "RightLowerArm", Vector3(0, 1, 0), -0.4 * k)
+		pose["LeftUpperArm"] = moth_arm_l.slerp(moth_arm_l_atk, k)
+		pose["RightUpperArm"] = moth_arm_r.slerp(moth_arm_r_atk, k)
+		pose["LeftLowerArm"] = moth_fore_l
+		pose["RightLowerArm"] = moth_fore_r
 		_qo(pose, mbase, mb, "Spine", Vector3(1, 0, 0), 0.3 * k)
 		_qo(pose, mbase, mb, "Head", Vector3(1, 0, 0), 0.25 * k)
 	else:
-		_qo(pose, mbase, mb, "LeftUpperArm", Vector3(1, 0, 0), armv)
-		_qo(pose, mbase, mb, "RightUpperArm", Vector3(1, 0, 0), -armv)
+		pose["LeftUpperArm"] = moth_arm_l * Quaternion(Vector3(1, 0, 0), armv)
+		pose["RightUpperArm"] = moth_arm_r * Quaternion(Vector3(1, 0, 0), -armv)
+		pose["LeftLowerArm"] = moth_fore_l
+		pose["RightLowerArm"] = moth_fore_r
 		_qo(pose, mbase, mb, "LeftUpperLeg", Vector3(1, 0, 0), leg)
 		_qo(pose, mbase, mb, "RightUpperLeg", Vector3(1, 0, 0), -leg)
 		_qo(pose, mbase, mb, "LeftLowerLeg", Vector3(1, 0, 0), -abs(leg) * 0.6)
@@ -307,7 +384,7 @@ func _upgrade_moth(cur: Node) -> void:
 	var md: float = max(box.size.x, max(box.size.y, box.size.z))
 	if md < 0.0001:
 		md = 1.0
-	var s: float = 1.8 / md
+	var s: float = 2.15 / md
 	var rot := Basis(Vector3.UP, PI)
 	mobj.transform = Transform3D(rot.scaled(Vector3(s, s, s)), Vector3.ZERO)
 	var c: Vector3 = rot * (box.get_center() * s)
@@ -323,7 +400,7 @@ func _upgrade_moth(cur: Node) -> void:
 				var m0 = mi2.mesh.surface_get_material(si)
 				if m0 is StandardMaterial3D:
 					var sm := (m0 as StandardMaterial3D).duplicate() as StandardMaterial3D
-					sm.albedo_color = Color(0.72, 0.68, 0.62)
+					sm.albedo_color = Color(0.66, 0.62, 0.56)
 					sm.roughness = 0.92
 					sm.metallic = 0.0
 					sm.metallic_specular = 0.2
@@ -331,14 +408,23 @@ func _upgrade_moth(cur: Node) -> void:
 	mskel = _find_skel(mobj)
 	glow = OmniLight3D.new()
 	glow.light_color = Color(0.72, 0.62, 1.0)
-	glow.light_energy = 0.45
-	glow.omni_range = 4.5
-	glow.position = Vector3(0, 1.1, 0)
+	glow.light_energy = 0.4
+	glow.omni_range = 5.0
+	glow.position = Vector3(0, 1.25, 0)
 	(mo as Node3D).add_child(glow)
 	if mskel == null:
 		print("MK_NO_MOTH_SKEL")
 		return
 	_setup_skel(mskel, ["LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot", "Spine", "Chest", "Head", "Neck", "Hips", "LAntenna1", "LAntenna2", "RAntenna1", "RAntenna2"], mbase, mb)
+	var ls := _arm_side(mskel, "LeftUpperArm")
+	var rs := _arm_side(mskel, "RightUpperArm")
+	moth_arm_l = _aim_quat(mskel, "LeftUpperArm", Vector3(ls * 0.2, -1.0, 0.08))
+	moth_arm_r = _aim_quat(mskel, "RightUpperArm", Vector3(rs * 0.2, -1.0, 0.08))
+	moth_fore_l = _aim_quat(mskel, "LeftLowerArm", Vector3(ls * 0.1, -1.0, 0.16))
+	moth_fore_r = _aim_quat(mskel, "RightLowerArm", Vector3(rs * 0.1, -1.0, 0.16))
+	moth_arm_l_atk = _aim_quat(mskel, "LeftUpperArm", Vector3(ls * 0.35, -0.15, 0.85))
+	moth_arm_r_atk = _aim_quat(mskel, "RightUpperArm", Vector3(rs * 0.35, -0.15, 0.85))
+	_add_eyes()
 	manim = _build_anim_player(mobj, mskel, mbase, mb, "moth")
 	if manim != null:
 		manim.play("idle")
