@@ -14,8 +14,6 @@ boot_splash/fullsize=false
 
 [autoload]
 
-Fx="*res://scripts/fx.gd"
-Rooms="*res://scripts/rooms.gd"
 Arms="*res://scripts/arms.gd"
 
 [display]
