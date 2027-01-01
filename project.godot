@@ -12,6 +12,10 @@ boot_splash/show_image=true
 boot_splash/image="res://splash.png"
 boot_splash/fullsize=false
 
+[autoload]
+
+Fx="*res://scripts/fx.gd"
+
 [display]
 
 window/size/viewport_width=1280
