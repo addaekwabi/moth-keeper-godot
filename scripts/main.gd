@@ -151,6 +151,7 @@ var smoke_step := 0
 var smoke_hide := false
 var shot_mode := false
 var movie_mode := false
+var mothclean_mode := false
 var movie_t := 0.0
 var movie_done := {}
 var pres_btn: Button
@@ -259,6 +260,10 @@ func _ready() -> void:
 		movie_mode = true
 	if OS.get_cmdline_user_args().has("--play"):
 		play_mode = true
+	if OS.get_cmdline_user_args().has("--mothclean"):
+		mothclean_mode = true
+		_mothclean_run()
+		return
 	if smoke_mode or play_mode:
 		_ensure_alt()
 	if play_mode:
@@ -652,6 +657,87 @@ func _movie_tick(delta: float) -> void:
 func _shot_wait(n: int) -> void:
 	for i in range(n):
 		await get_tree().process_frame
+
+func _mothclean_run() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots"))
+	_auto_resume(0)
+	card_a = 0.0
+	await _shot_wait(3)
+	var p := "res://assets/moth/moth_clean.glb"
+	if not ResourceLoader.exists(p):
+		print("MK_MOTH_CLEAN loaded=false")
+		get_tree().quit()
+		return
+	var ps: PackedScene = load(p) as PackedScene
+	var nd: Node = null
+	if ps != null:
+		nd = ps.instantiate()
+	if nd == null or not (nd is Node3D):
+		print("MK_MOTH_CLEAN loaded=false")
+		get_tree().quit()
+		return
+	add_child(nd)
+	var n3: Node3D = nd as Node3D
+	if moth != null:
+		moth.visible = false
+	if hud != null:
+		hud.visible = false
+	if torch != null:
+		torch.visible = false
+	if cam != null:
+		for c in cam.find_children("*", "", true, false):
+			if (c is MeshInstance3D or c is OmniLight3D or c is SpotLight3D) and (c as Node3D).visible:
+				(c as Node3D).visible = false
+	var ar4 = get_node_or_null("/root/Arms")
+	if ar4 != null and "inst" in ar4 and ar4.inst != null:
+		ar4.inst.visible = false
+	player.position = Vector3(0.0, 0.3, 12.2)
+	yaw = 0.0
+	pitch = -0.05
+	player.rotation.y = 0.0
+	cam.fov = 30.0
+	cam.rotation.x = -0.05
+	n3.position = Vector3(0.0, 0.0, 6.5)
+	var kl := OmniLight3D.new()
+	kl.light_color = Color(1.0, 0.95, 0.88)
+	kl.light_energy = 3.5
+	kl.omni_range = 14.0
+	kl.position = Vector3(-1.6, 2.4, 9.6)
+	add_child(kl)
+	var fl := OmniLight3D.new()
+	fl.light_color = Color(0.82, 0.87, 1.0)
+	fl.light_energy = 1.8
+	fl.omni_range = 14.0
+	fl.position = Vector3(1.6, 1.6, 9.2)
+	add_child(fl)
+	var sk: Skeleton3D = null
+	var sks: Array = nd.find_children("*", "Skeleton3D", true, false)
+	if sks.size() > 0:
+		sk = sks[0] as Skeleton3D
+	var nb: int = 0
+	if sk != null:
+		nb = sk.get_bone_count()
+	await _shot_wait(8)
+	await _shot_save("moth_clean_rest")
+	var head_rot := "none"
+	if sk != null:
+		var hi: int = sk.find_bone("Head")
+		if hi >= 0:
+			sk.set_bone_pose_rotation(hi, sk.get_bone_rest(hi).basis.get_rotation_quaternion() * Quaternion(Vector3.UP, deg_to_rad(35.0)))
+			head_rot = str(snappedf(sk.get_bone_pose_rotation(hi).get_angle(), 0.001))
+	await _shot_wait(4)
+	print("MK_MOTH_CLEAN loaded=true bones=" + str(nb) + " head_rot=" + head_rot)
+	await _shot_save("moth_clean_posed")
+	if sk != null:
+		var la: int = sk.find_bone("LeftUpperArm")
+		if la >= 0:
+			sk.set_bone_pose_rotation(la, sk.get_bone_rest(la).basis.get_rotation_quaternion() * Quaternion(Vector3(0, 0, 1), deg_to_rad(55.0)))
+		var ra: int = sk.find_bone("RightUpperArm")
+		if ra >= 0:
+			sk.set_bone_pose_rotation(ra, sk.get_bone_rest(ra).basis.get_rotation_quaternion() * Quaternion(Vector3(0, 0, -1), deg_to_rad(55.0)))
+	await _shot_wait(4)
+	await _shot_save("moth_clean_arm")
+	get_tree().quit()
 
 func _shot_save(nm: String) -> void:
 	await RenderingServer.frame_post_draw
