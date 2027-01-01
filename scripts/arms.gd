@@ -427,7 +427,7 @@ void vertex() {
 void fragment() {
 	vec4 c = texture(tex, UV);
 	if (distance(c.rgb, keyc) < th) { discard; }
-	ALBEDO = c.rgb;
+	ALBEDO = c.rgb * vec3(0.82, 0.86, 0.96);
 }
 """
 			var bm := ShaderMaterial.new()

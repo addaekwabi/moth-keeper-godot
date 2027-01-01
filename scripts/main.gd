@@ -963,7 +963,7 @@ func _build_books() -> void:
 func _build_library(ox: float) -> void:
 	var wall_m := mat(Color(0.6, 0.56, 0.47), 0.95)
 	var wood := mat(Color(0.26, 0.17, 0.1), 0.8, "wood_c.jpg", Vector3(2, 2, 2), "wood_n.jpg")
-	solid(Vector3(0.4, 3.2, 9), Vector3(ox - 6, 1.6, -5), wall_m)
+	solid(Vector3(0.4, 3.2, 8), Vector3(ox - 6, 1.6, -4.5), wall_m)
 	solid(Vector3(0.4, 3.2, 8), Vector3(ox + 6, 1.6, 4), wall_m)
 	solid(Vector3(8, 3.2, 0.4), Vector3(ox - 9, 1.6, 5), wall_m)
 	solid(Vector3(7, 3.2, 0.4), Vector3(ox + 9, 1.6, -4), wall_m)
