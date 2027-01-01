@@ -21,6 +21,8 @@ var wolf_t := 0.0
 var wolf_lunge := 0.0
 var mskel: Skeleton3D
 var mobj: Node3D
+var moth_static: MeshInstance3D
+var moth_mscale := 1.0
 var mbase := {}
 var mb := {}
 var manim: AnimationPlayer
@@ -378,6 +380,26 @@ func _upgrade_moth(cur: Node) -> void:
 					sm.metallic = 0.0
 					sm.metallic_specular = 0.2
 					mi2.set_surface_override_material(si, sm)
+	var src_mi: MeshInstance3D = null
+	for mc0 in mobj.find_children("*", "MeshInstance3D", true, false):
+		var mi0 := mc0 as MeshInstance3D
+		if mi0.mesh != null and mi0.visible:
+			src_mi = mi0
+			break
+	if src_mi != null:
+		var st := MeshInstance3D.new()
+		st.name = "moth_static"
+		st.mesh = src_mi.mesh
+		for si2 in range(src_mi.mesh.get_surface_count()):
+			var ov = src_mi.get_surface_override_material(si2)
+			if ov != null:
+				st.set_surface_override_material(si2, ov)
+		st.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		st.transform = src_mi.transform
+		mobj.add_child(st)
+		src_mi.visible = false
+		moth_static = st
+		print("MK_MOTH_STATIC on")
 	mskel = _find_skel(mobj)
 	glow = OmniLight3D.new()
 	glow.light_color = Color(0.72, 0.62, 1.0)
@@ -398,10 +420,7 @@ func _upgrade_moth(cur: Node) -> void:
 	moth_arm_l_atk = _aim_quat(mskel, "LeftUpperArm", Vector3(ls * 0.35, -0.15, 0.85))
 	moth_arm_r_atk = _aim_quat(mskel, "RightUpperArm", Vector3(rs * 0.35, -0.15, 0.85))
 	_add_eyes()
-	manim = _build_anim_player(mobj, mskel, mbase, mb, "moth")
-	if manim != null:
-		manim.play("idle")
-		print("MK_MOTH_ANIMS " + str(manim.get_animation_list()) + " bones=" + str(mb.size()))
+	manim = null
 	print("MK_MOTH_DBG mobj=" + str(mobj.transform) + " mo=" + str((mo as Node3D).transform))
 	if mskel != null:
 		print("MK_MOTH_DBG skel=" + str(mskel.transform))
@@ -409,19 +428,9 @@ func _upgrade_moth(cur: Node) -> void:
 		print("MK_MOTH_DBG mi=" + str((mc2 as Node).name) + " " + str((mc2 as MeshInstance3D).transform) + " skelpath=" + str((mc2 as MeshInstance3D).skeleton))
 
 func _anim_moth(cur: Node, delta: float) -> void:
-	if manim == null or mobj == null or not is_instance_valid(mobj):
+	if mobj == null or not is_instance_valid(mobj):
 		return
 	mt += delta
-	if "hit_cd" in cur:
-		var hc: float = float(cur.hit_cd)
-		if hc > moth_prev_cd + 0.5:
-			moth_hit = 1.0
-			if manim.current_animation != "attack":
-				manim.play("attack", 0.08)
-				manim.queue("idle")
-		moth_prev_cd = hc
-	if manim.current_animation == "attack":
-		return
 	var mode := 0
 	if "mstate" in cur:
 		var ms := str(cur.mstate)
@@ -429,13 +438,21 @@ func _anim_moth(cur: Node, delta: float) -> void:
 			mode = 2
 		elif ms == "flee" or ms == "search":
 			mode = 1
-	var want := "idle"
-	if mode == 2:
-		want = "run"
-	elif mode == 1:
-		want = "walk"
-	if manim.assigned_animation != want or not manim.is_playing():
-		manim.play(want, 0.22)
+	var hc: float = 0.0
+	if "hit_cd" in cur:
+		hc = float(cur.hit_cd)
+	if hc > moth_prev_cd + 0.5:
+		moth_hit = 1.0
+	moth_prev_cd = hc
+	var sway: float = sin(mt * (1.1 + float(mode) * 0.5)) * (0.02 + 0.014 * float(mode))
+	var bob: float = absf(sin(mt * (1.4 + float(mode) * 1.1))) * (0.012 + 0.02 * float(mode))
+	var lean: float = -(0.10 if mode == 2 else (0.045 if mode == 1 else 0.0))
+	if moth_hit > 0.001:
+		lean -= 0.26 * moth_hit
+		moth_hit = maxf(0.0, moth_hit - delta * 2.6)
+	if moth_static != null and is_instance_valid(moth_static):
+		moth_static.rotation = Vector3(lean, 0.0, sway)
+		moth_static.position.y = bob
 
 func _los_world(cur: Node, from: Vector3, to: Vector3) -> bool:
 	var space = cur.get_world_3d().direct_space_state
