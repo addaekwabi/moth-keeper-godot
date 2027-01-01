@@ -46,7 +46,6 @@ var hide_known := false
 var hide_anim := 0.0
 var hide_prev := Vector3.ZERO
 var bob_t := 0.0
-touch_joy := Vector2.ZERO
 var touch_joy := Vector2.ZERO
 var joy_origin := Vector2.ZERO
 var joy_id := -1
@@ -77,7 +76,6 @@ var room_spots: Array = []
 var room_wps: Array = []
 var room_obj: Array = []
 var room_nodes: Array = []
-var obj_pos := Vector3.ZERO
 
 const RM := [
 	{"nm": "The Library", "ox": 0.0, "w": 28.0, "d": 28.0, "obj": "key", "doorz": -13.6, "ft": "wood_c.jpg", "fc": Color(0.42, 0.3, 0.2), "wt": "wall_c.jpg", "wc": Color(0.6, 0.56, 0.47)},
@@ -287,8 +285,7 @@ func _build_room(idx: int) -> void:
 		_build_bath(ox)
 	room_obj[idx] = r["obj"]
 	if idx < 4:
-		var dd = dn
-		room_wps[idx].append(Vector3(ox, 1.6, dd.position.z + 3.5))
+		room_wps[idx].append(Vector3(ox, 1.6, r["doorz"] + 3.5))
 		room_wps[idx].append(Vector3(ox - w * 0.25, 1.6, 0))
 		room_wps[idx].append(Vector3(ox + w * 0.25, 1.6, 0))
 		room_wps[idx].append(Vector3(ox, 1.6, d * 0.3))
@@ -883,8 +880,7 @@ func _enter_chapter(i: int) -> void:
 	obj_done = false
 	phone_hold = 0.0
 	hiding = false
-	moth.position = Vector3(ox - r["w"] * 0.25, 2.2, -d * 0.25)
-	moth.visible = true
+	moth.position = Vector3(ox - float(r["w"]) * 0.25, 2.2, -d * 0.25)
 	mstate = "patrol"
 	wpi = 0
 	waypoints = room_wps[i]
@@ -975,12 +971,13 @@ func _use() -> void:
 				obj_done = true
 				has_key = true
 				nd.queue_free()
+				room_nodes[0] = {}
 				obj_label.text = "Unlock the front door"
 				_say("Her key. The door waits at the far end.")
 				return
 		elif o == "fuse":
-			var nd = room_nodes[1].get("node")
-			if nd != null and _near(nd.position, 2.4):
+			var nd2 = room_nodes[1].get("node")
+			if nd2 != null and _near(nd2.position, 2.4):
 				obj_done = true
 				power = true
 				var fm = room_nodes[1].get("mat")
@@ -992,36 +989,32 @@ func _use() -> void:
 				_say("Power restored. She cannot stand the light now.")
 				return
 		elif o == "lantern":
-			var nd = room_nodes[2].get("node")
-			if nd != null and _near(nd.position, 2.2):
+			var nd3 = room_nodes[2].get("node")
+			if nd3 != null and _near(nd3.position, 2.2):
 				obj_done = true
 				has_lantern = true
-				nd.queue_free()
+				nd3.queue_free()
+				room_nodes[2] = {}
 				obj_label.text = "Get out"
 				_say("The lantern is lit. She will not come near it.")
 				return
 		elif o == "phone":
-			return
+			pass
 		else:
-			var nd = room_nodes[4].get("node")
-			if nd != null and _near(nd.position, 2.4):
+			var nd4 = room_nodes[4].get("node")
+			if nd4 != null and _near(nd4.position, 2.4):
 				_end_game(true)
 				return
-	if obj_done:
+	if obj_done and chapter < 4:
 		var dn: Node3D = room_doors[chapter]
-		if chapter < 4 and _near(dn.position, 2.4):
+		if _near(dn.position, 2.4):
 			if not door_opened(chapter):
 				_light_door(chapter)
 				_say("The way is open. Go.")
 				return
-	elif o != "phone":
-		var si := _nearest_spot()
-		if si >= 0:
-			_hide_enter(si)
-			return
-	var si2 := _nearest_spot()
-	if si2 >= 0:
-		_hide_enter(si2)
+	var si := _nearest_spot()
+	if si >= 0:
+		_hide_enter(si)
 
 func door_opened(i: int) -> bool:
 	return (room_mats[i] as StandardMaterial3D).emission_energy_multiplier > 1.0
@@ -1102,14 +1095,6 @@ func _los(from: Vector3, to: Vector3) -> bool:
 	var hit := space.intersect_ray(q)
 	return hit.is_empty()
 
-func _player_bright() -> bool:
-	if torch_on:
-		return true
-	if power:
-		var ox: float = RM[chapter]["ox"]
-		return abs(player.position.x - ox) < 0.1 or true
-	return false
-
 func _process(delta: float) -> void:
 	if Input.is_joy_button_pressed(0, JOY_BUTTON_START):
 		if not _start_latched:
@@ -1184,30 +1169,32 @@ func _process(delta: float) -> void:
 			dr.rotation.y = 0.0
 			cam.position.y = 1.45
 	var o: String = room_obj[chapter]
-	if o == "phone" and not obj_done and not hiding and _near(room_nodes[3].get("node").position, 2.6):
-		var held: bool = Input.is_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_A)
-		if held and not moving:
-			phone_hold += delta
-			msg_label.text = "Calling... " + str(int(phone_hold * 100.0 / 3.0)) + "%"
-			if phone_hold >= 3.0:
-				obj_done = true
-				obj_label.text = "Get out"
-				_say("Help is coming. Get to the door!")
-		else:
-			phone_hold = max(0.0, phone_hold - delta)
+	if o == "phone" and not obj_done and not hiding:
+		var pn = room_nodes[3].get("node")
+		if pn != null and _near(pn.position, 2.6):
+			var held: bool = Input.is_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_A)
+			if held and not moving:
+				phone_hold += delta
+				msg_label.text = "Calling... " + str(int(phone_hold * 100.0 / 3.0)) + "%"
+				if phone_hold >= 3.0:
+					obj_done = true
+					obj_label.text = "Get out"
+					_say("Help is coming. Get to the door!")
+			else:
+				phone_hold = max(0.0, phone_hold - delta)
 	elif msg_t <= 0.0:
 		var p := ""
 		if hiding:
 			p = "E - leave the wardrobe"
-		elif not obj_done and o == "key" and _near(room_nodes[0].get("node").position, 2.0):
+		elif not obj_done and o == "key" and room_nodes[0].has("node") and _near(room_nodes[0].get("node").position, 2.0):
 			p = "E - take the key"
-		elif not obj_done and o == "fuse" and _near(room_nodes[1].get("node").position, 2.4):
+		elif not obj_done and o == "fuse" and room_nodes[1].has("node") and _near(room_nodes[1].get("node").position, 2.4):
 			p = "E - throw the fuse"
-		elif not obj_done and o == "lantern" and _near(room_nodes[2].get("node").position, 2.2):
+		elif not obj_done and o == "lantern" and room_nodes[2].has("node") and _near(room_nodes[2].get("node").position, 2.2):
 			p = "E - take the lantern"
-		elif not obj_done and o == "phone" and _near(room_nodes[3].get("node").position, 2.6):
+		elif not obj_done and o == "phone" and room_nodes[3].has("node") and _near(room_nodes[3].get("node").position, 2.6):
 			p = "Hold E - call for help"
-		elif not obj_done and o == "window" and _near(room_nodes[4].get("node").position, 2.4):
+		elif not obj_done and o == "window" and room_nodes[4].has("node") and _near(room_nodes[4].get("node").position, 2.4):
 			p = "E - climb out"
 		elif obj_done and chapter < 4 and _near(room_doors[chapter].position, 2.4):
 			p = "E - open the door"
@@ -1227,8 +1214,8 @@ func _process(delta: float) -> void:
 		(rig[6] as Node3D).rotation.x = sin(moth_t * 2.1 + 0.6) * 0.18
 		(rig[7] as Node3D).position.y = sin(moth_t * 2.4) * 0.06
 	_ai(delta, moving, want_sprint)
-	var dd: float = player.global_position.distance_to(moth.position)
-	heart.volume_db = lerpf(-40.0, -8.0, clampf(1.0 - dd / 14.0, 0.0, 1.0))
+	var dd2: float = player.global_position.distance_to(moth.position)
+	heart.volume_db = lerpf(-40.0, -8.0, clampf(1.0 - dd2 / 14.0, 0.0, 1.0))
 	if chapter < 4 and obj_done and door_opened(chapter) and _near(room_doors[chapter].position, 1.6):
 		_enter_chapter(chapter + 1)
 
@@ -1237,9 +1224,12 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 	var mpos: Vector3 = moth.position
 	var to_p: Vector3 = ppos - mpos
 	var dist: float = to_p.length()
-	var safe: bool = has_lantern and dist < 5.5
-	if safe:
+	if has_lantern and dist < 5.5:
 		moth.position -= to_p.normalized() * 2.2 * delta
+		return
+	if power and not torch_on and not hiding and dist < 9.0:
+		moth.position -= to_p.normalized() * 2.4 * delta
+		glow.light_energy = 0.5
 		return
 	var sees := false
 	if not hiding:
@@ -1251,13 +1241,6 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 	else:
 		if hide_known:
 			sees = true
-	if power and not hiding and not obj_done and false:
-		sees = false
-	if power and _player_bright() and not hiding and not torch_on:
-		if dist < 8.0:
-			moth.position -= to_p.normalized() * 2.4 * delta
-			glow.light_energy = 0.5
-			return
 	if sees:
 		if mstate != "chase":
 			mstate = "chase"
@@ -1272,7 +1255,6 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 	var fwd: Vector3 = -cam.global_transform.basis.z
 	if torch_on and not hiding and dist > 2.5 and dist < 18.0 and fwd.dot((mpos - cam.global_position).normalized()) > 0.9:
 		flee_t = 2.2
-	var speed := 1.5
 	if mstate == "chase":
 		var tgt: Vector3 = hide_spot[0].position + Vector3(0, 1.3, 0) if (hiding and hide_known) else last_seen
 		var dir: Vector3 = tgt - moth.position
@@ -1302,7 +1284,7 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 			else:
 				moth.position += dir3.normalized() * 1.5 * delta
 		glow.light_energy = 0.8
-	if not hiding and dist < 1.9 and hit_cd <= 0.0 and not (power and torch_on):
+	if not hiding and dist < 1.9 and hit_cd <= 0.0:
 		hit_cd = 2.2
 		_damage(25.0, moth.position)
 	elif hiding and hide_known and hide_anim >= 1.0 and Vector2(hide_spot[0].position.x - moth.position.x, hide_spot[0].position.z - moth.position.z).length() < 1.6 and hit_cd <= 0.0:
