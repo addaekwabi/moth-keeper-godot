@@ -16,6 +16,7 @@ boot_splash/fullsize=false
 
 Fx="*res://scripts/fx.gd"
 Rooms="*res://scripts/rooms.gd"
+Arms="*res://scripts/arms.gd"
 
 [display]
 
