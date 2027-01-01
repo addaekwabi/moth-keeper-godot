@@ -282,13 +282,13 @@ func _shot_run() -> void:
 		moth.rotation.y += 1.15
 		await _shot_wait(3)
 		await _shot_save("moth_side")
-	player.position = Vector3(1000.0, 0.3, 10.0)
+	player.position = Vector3(1000.0, 0.3, 9.62)
 	yaw = 0.0
-	pitch = -0.235
+	pitch = -0.265
 	player.rotation.y = 0.0
 	if moth != null:
 		moth.position = Vector3(1000.0, 1.8, 6.5)
-		moth.look_at(Vector3(1000.0, 1.8, 10.0), Vector3.UP)
+		moth.look_at(Vector3(1000.0, 1.8, 9.62), Vector3.UP)
 	state = "paused"
 	var ar4 = get_node_or_null("/root/Arms")
 	if ar4 != null and "moth_static" in ar4 and ar4.moth_static != null and "moth_meshes" in ar4 and ar4.moth_meshes.has("rest"):
@@ -298,25 +298,28 @@ func _shot_run() -> void:
 		if "moth_pose_cur" in ar4:
 			ar4.moth_pose_cur = "off"
 	var hid_cam: Array = []
-	for c in cam.get_children():
+	for c in cam.find_children("*", "", true, false):
 		if (c is MeshInstance3D or c is OmniLight3D or c is SpotLight3D) and (c as Node3D).visible:
 			hid_cam.append(c)
 			(c as Node3D).visible = false
+	if torch != null and torch.visible:
+		hid_cam.append(torch)
+		torch.visible = false
 	var arm_hidden := false
 	if ar4 != null and "inst" in ar4 and ar4.inst != null and ar4.inst.visible:
 		ar4.inst.visible = false
 		arm_hidden = true
 	hud.visible = false
 	var kl := OmniLight3D.new()
-	kl.light_color = Color(0.95, 0.94, 0.92)
-	kl.light_energy = 2.4
+	kl.light_color = Color(1.0, 0.95, 0.88)
+	kl.light_energy = 3.1
 	kl.omni_range = 12.0
 	kl.omni_attenuation = 1.2
 	kl.position = Vector3(999.2, 3.1, 9.2)
 	add_child(kl)
 	var fl := OmniLight3D.new()
-	fl.light_color = Color(0.8, 0.85, 1.0)
-	fl.light_energy = 1.2
+	fl.light_color = Color(0.82, 0.87, 1.0)
+	fl.light_energy = 1.5
 	fl.omni_range = 12.0
 	fl.omni_attenuation = 1.2
 	fl.position = Vector3(1001.0, 2.0, 8.0)
@@ -1227,6 +1230,146 @@ func _exterior() -> void:
 			prop(Vector3(1.2, 0.7, 1.0), Vector3(rx, 0.32, rz), ivy_m, exterior)
 		else:
 			_mcyl(Vector3(rx, 0.5, rz), Vector3(0.05, 0.6, 1.0), ivy_m)
+	# ---- estate grounds ----
+	var hedge_m := StandardMaterial3D.new()
+	hedge_m.albedo_color = Color(0.04, 0.075, 0.04)
+	hedge_m.roughness = 1.0
+	var cyp_m := StandardMaterial3D.new()
+	cyp_m.albedo_color = Color(0.035, 0.07, 0.045)
+	cyp_m.roughness = 1.0
+	var leaf_m := StandardMaterial3D.new()
+	leaf_m.albedo_color = Color(0.05, 0.085, 0.05)
+	leaf_m.roughness = 1.0
+	var water_m := emit_mat(Color(0.12, 0.2, 0.3), Color(0.25, 0.42, 0.65), 0.5, 0.25)
+	var lamp_glow := emit_mat(Color(0.95, 0.8, 0.5), Color(1.0, 0.72, 0.38), 2.4, 0.4)
+	# gravel widening round the drive
+	prop(Vector3(16.0, 0.04, 40.0), Vector3(0.0, 0.015, -104.0), path_m, exterior)
+	# roundabout: ring drive, central island, fountain with statue
+	_mcyl(Vector3(0.0, 0.03, -112.0), Vector3(9.6, 9.6, 0.06), path_m)
+	_mcyl(Vector3(0.0, 0.24, -112.0), Vector3(4.6, 4.8, 0.5), stone_m)
+	_mcyl(Vector3(0.0, 0.5, -112.0), Vector3(4.4, 4.4, 0.08), hedge_m)
+	_mcyl(Vector3(0.0, 0.62, -112.0), Vector3(2.3, 2.5, 0.7), stone_m)
+	_mcyl(Vector3(0.0, 0.95, -112.0), Vector3(2.1, 2.1, 0.06), water_m)
+	_mcyl(Vector3(0.0, 1.7, -112.0), Vector3(0.28, 0.42, 2.0), stone_m)
+	_mcyl(Vector3(0.0, 2.45, -112.0), Vector3(1.15, 0.5, 0.4), stone_m)
+	_mcyl(Vector3(0.0, 2.68, -112.0), Vector3(0.95, 0.95, 0.05), water_m)
+	prop(Vector3(0.5, 1.9, 0.55), Vector3(0.0, 3.6, -112.0), stone_m, exterior)
+	prop(Vector3(0.42, 0.42, 0.5), Vector3(0.0, 4.72, -112.0), stone_m, exterior)
+	prop(Vector3(1.15, 0.28, 0.5), Vector3(0.0, 4.35, -112.0), stone_m, exterior)
+	prop(Vector3(0.3, 0.9, 0.98), Vector3(0.0, 4.3, -112.0), stone_m, exterior)
+	# low stone boundary wall + wrought iron fence along both sides of the estate
+	for sx in [-1.0, 1.0]:
+		prop(Vector3(0.5, 0.6, 52.0), Vector3(sx * 9.2, 0.3, -104.0), stone_m, exterior)
+		prop(Vector3(0.08, 0.08, 52.0), Vector3(sx * 9.2, 1.75, -104.0), iron_m, exterior)
+		prop(Vector3(0.06, 0.06, 52.0), Vector3(sx * 9.2, 1.1, -104.0), iron_m, exterior)
+		for i in range(18):
+			prop(Vector3(0.1, 1.25, 0.1), Vector3(sx * 9.2, 1.25, -79.0 - float(i) * 2.9), iron_m, exterior)
+			if i % 3 == 0:
+				prop(Vector3(0.55, 1.5, 0.55), Vector3(sx * 9.2, 1.45, -79.0 - float(i) * 2.9), stone_m, exterior)
+		prop(Vector3(0.55, 1.7, 0.55), Vector3(sx * 9.2, 1.65, -130.0), stone_m, exterior)
+	# gatehouse lodges + iron gates + arch
+	for sx in [-1.0, 1.0]:
+		prop(Vector3(3.4, 3.9, 3.4), Vector3(sx * 6.6, 1.95, -78.0), stone_m, exterior)
+		prop(Vector3(3.8, 0.35, 3.8), Vector3(sx * 6.6, 4.05, -78.0), trim_m, exterior)
+		var gpm := MeshInstance3D.new()
+		var gpr := PrismMesh.new()
+		gpr.left_to_right = 0.5
+		gpr.size = Vector3(4.0, 1.7, 4.0)
+		gpm.mesh = gpr
+		gpm.material_override = roof_m
+		gpm.position = Vector3(sx * 6.6, 5.0, -78.0)
+		exterior.add_child(gpm)
+		_win(sx * 6.6, 2.5, -76.25, 0.9, 1.3, sx < 0.0, trim_m, win_dm, dark_m)
+		var gl := OmniLight3D.new()
+		gl.position = Vector3(sx * 5.0, 3.4, -75.6)
+		gl.light_color = Color(1.0, 0.74, 0.42)
+		gl.light_energy = 1.6
+		gl.omni_range = 11.0
+		gl.omni_attenuation = 1.4
+		exterior.add_child(gl)
+		prop(Vector3(0.34, 0.5, 0.34), Vector3(sx * 5.0, 3.4, -75.8), dark_m, exterior)
+		prop(Vector3(0.24, 0.36, 0.24), Vector3(sx * 5.0, 3.4, -75.66), lamp_glow, exterior)
+	for gx in range(-12, 13):
+		if absi(gx) < 1:
+			continue
+		var ggx: float = float(gx) * 0.38
+		if absf(ggx) > 4.4:
+			continue
+		prop(Vector3(0.07, 3.5, 0.07), Vector3(ggx, 2.1, -78.0), iron_m, exterior)
+		prop(Vector3(0.07, 0.07, 0.07), Vector3(ggx, 3.9, -78.0), iron_m, exterior)
+	prop(Vector3(9.4, 0.12, 0.12), Vector3(0.0, 3.86, -78.0), iron_m, exterior)
+	prop(Vector3(9.4, 0.1, 0.1), Vector3(0.0, 2.9, -78.0), iron_m, exterior)
+	prop(Vector3(9.4, 0.12, 0.12), Vector3(0.0, 1.2, -78.0), iron_m, exterior)
+	# formal hedges and garden beds along the drive
+	for sx in [-1.0, 1.0]:
+		for i in range(14):
+			var hz: float = -83.5 - float(i) * 3.05
+			if absf(hz + 112.0) < 10.0:
+				continue
+			prop(Vector3(0.9, 0.95, 2.9), Vector3(sx * 6.0, 0.48, hz), hedge_m, exterior)
+		for bzb in [-92.0, -122.0]:
+			prop(Vector3(3.6, 0.32, 5.2), Vector3(sx * 8.2, 0.16, bzb), hedge_m, exterior)
+			for k in range(4):
+				_mcyl(Vector3(sx * (7.3 + 0.6 * float(k % 2)), 0.62, bzb - 1.8 + float(k) * 1.2), Vector3(0.05, 0.42, 0.6), leaf_m)
+	# cypresses and mature trees
+	for sx in [-1.0, 1.0]:
+		for i in range(5):
+			_mcyl(Vector3(sx * 12.5, 2.6, -86.0 - float(i) * 9.0), Vector3(0.05, 0.85, 5.2), cyp_m)
+		for i in range(3):
+			_mcyl(Vector3(sx * (20.0 + float(i) * 5.0), 2.0, -122.0 - float(i) % 2 * 6.0), Vector3(0.05, 0.9, 4.0), cyp_m)
+	for td2 in [[-18.0, -96.0, 1.0], [17.5, -100.0, 1.15], [-22.0, -112.0, 1.25], [22.5, -113.0, 1.05], [-19.0, -128.0, 1.1], [19.5, -127.0, 1.2]]:
+		var tx2: float = td2[0]
+		var tz2: float = td2[1]
+		var ts2: float = td2[2]
+		_mcyl(Vector3(tx2, 2.2 * ts2, tz2), Vector3(0.22 * ts2, 0.34 * ts2, 4.4 * ts2), bark_m)
+		var can := MeshInstance3D.new()
+		var csm := SphereMesh.new()
+		csm.radius = 2.3 * ts2
+		csm.height = 3.8 * ts2
+		csm.radial_segments = 10
+		csm.rings = 6
+		can.mesh = csm
+		can.material_override = leaf_m
+		can.position = Vector3(tx2, 5.1 * ts2, tz2)
+		can.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		exterior.add_child(can)
+	# lamp posts along the drive
+	for lp in [[-4.6, -86.0], [4.6, -95.0], [-4.6, -103.0], [4.6, -120.5], [-4.6, -127.0], [4.6, -84.0]]:
+		var lx: float = lp[0]
+		var lz: float = lp[1]
+		_mcyl(Vector3(lx, 1.6, lz), Vector3(0.07, 0.11, 3.2), iron_m)
+		prop(Vector3(0.34, 0.46, 0.34), Vector3(lx, 3.4, lz), dark_m, exterior)
+		prop(Vector3(0.24, 0.34, 0.24), Vector3(lx, 3.4, lz), lamp_glow, exterior)
+		if absf(lx) > 0.0 and int(lp[1]) % 2 == 0:
+			var ll := OmniLight3D.new()
+			ll.position = Vector3(lx, 3.3, lz)
+			ll.light_color = Color(1.0, 0.72, 0.4)
+			ll.light_energy = 1.3
+			ll.omni_range = 10.0
+			ll.omni_attenuation = 1.5
+			exterior.add_child(ll)
+	# stable / gardener's outbuilding to the right of the house
+	_esolid(Vector3(9.0, 4.6, 6.5), Vector3(31.0, 2.3, -120.0), wall_m)
+	var opr := MeshInstance3D.new()
+	var opm := PrismMesh.new()
+	opm.left_to_right = 0.5
+	opm.size = Vector3(9.6, 2.4, 7.1)
+	opr.mesh = opm
+	opr.material_override = roof_m
+	opr.position = Vector3(31.0, 5.8, -120.0)
+	exterior.add_child(opr)
+	_win(28.5, 2.6, -116.72, 1.1, 1.3, true, trim_m, win_m, dark_m)
+	_win(33.5, 2.6, -116.72, 1.1, 1.3, false, trim_m, win_dark, dark_m)
+	prop(Vector3(1.7, 2.5, 0.16), Vector3(31.0, 1.25, -116.7), door_m, exterior)
+	# terrace balustrade and urns at the house front
+	for ux in [-6.6, -4.9, 4.9, 6.6]:
+		prop(Vector3(0.62, 0.78, 0.62), Vector3(ux, 0.39, -128.9), stone_m, exterior)
+		_mcyl(Vector3(ux, 1.06, -128.9), Vector3(0.42, 0.22, 0.56), stone_m)
+	for rx in range(-9, 10):
+		if absi(rx) < 2:
+			continue
+		prop(Vector3(0.16, 0.85, 0.16), Vector3(float(rx) * 0.78, 0.62, -128.6), stone_m, exterior)
+	prop(Vector3(15.2, 0.16, 0.2), Vector3(0.0, 1.06, -128.6), stone_m, exterior)
 	# mountain range behind the mansion (layered)
 	_ridge(-138.0, 380.0, 40.0, Color(0.07, 0.085, 0.135), Color(0.34, 0.38, 0.48), 0.74, 1.3)
 	_ridge(-170.0, 430.0, 58.0, Color(0.08, 0.098, 0.155), Color(0.38, 0.43, 0.55), 0.7, 4.1)
@@ -1245,7 +1388,7 @@ func _exterior() -> void:
 	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mm.albedo_color = Color(0.86, 0.9, 1.0)
 	moon_disc.material_override = mm
-	moon_disc.position = Vector3(-58.0, 55.0, -270.0)
+	moon_disc.position = Vector3(-52.0, 47.0, -238.0)
 	moon_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	exterior.add_child(moon_disc)
 	var porch_light := OmniLight3D.new()
