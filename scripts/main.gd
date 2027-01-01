@@ -208,13 +208,13 @@ func _shot_run() -> void:
 		var rt: Node3D = spots[0][0]
 		var dl: Node3D = spots[0][1]
 		var dr: Node3D = spots[0][2]
-		dl.rotation.y = -1.9
-		dr.rotation.y = 1.9
-		player.position = Vector3(rt.position.x + 0.35, 0.3, rt.position.z - 1.9)
+		dl.rotation.y = -1.55
+		dr.rotation.y = 1.55
+		player.position = Vector3(rt.position.x + 0.25, 0.3, rt.position.z - 2.3)
 		var wdx: float = rt.position.x - player.position.x
 		var wdz: float = rt.position.z - player.position.z
 		yaw = atan2(-wdx, -wdz)
-		pitch = 0.0
+		pitch = -0.02
 		player.rotation.y = yaw
 		state = "paused"
 		await _shot_wait(4)
@@ -292,9 +292,9 @@ func _shot_run() -> void:
 	player.rotation.y = 0.0
 	await _shot_wait(16)
 	await _shot_save("kitchen")
-	player.position = Vector3(186.8, 0.3, -3.0)
-	yaw = -0.359
-	pitch = -0.08
+	player.position = Vector3(187.4, 0.3, -2.0)
+	yaw = 0.0
+	pitch = -0.15
 	player.rotation.y = yaw
 	await _shot_wait(8)
 	await _shot_save("kitchen_phone")
