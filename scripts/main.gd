@@ -266,7 +266,7 @@ func lamp(idx: int, pos: Vector3, col: Color, energy: float, rng: float) -> void
 	ol.light_color = col
 	ol.light_energy = energy
 	ol.omni_range = rng
-	ol.omni_attenuation = 1.4
+	ol.omni_attenuation = 1.0
 	ol.shadow_enabled = true
 	add_child(ol)
 	var e := [ol, energy, randf() * 6.28, idx, false]
@@ -278,8 +278,8 @@ func _env() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.01, 0.01, 0.02)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.16, 0.17, 0.28)
-	env.ambient_light_energy = 0.2
+	env.ambient_light_color = Color(0.3, 0.33, 0.52)
+	env.ambient_light_energy = 0.42
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.08
 	env.glow_enabled = true
@@ -338,6 +338,36 @@ func mdl(mname: String, pos: Vector3, target: float, roty := 0.0) -> void:
 	nn.rotation_degrees = Vector3(0, roty, 0)
 	var c: Vector3 = box.get_center() * s
 	nn.position = Vector3(pos.x - c.x, pos.y - box.position.y * s, pos.z - c.z)
+	var ml := mname.to_lower()
+	var ov := StandardMaterial3D.new()
+	if ml.begins_with("bathroommirror"):
+		ov.albedo_color = Color(0.24, 0.29, 0.35)
+		ov.roughness = 0.12
+		ov.metallic = 0.6
+	elif ml.begins_with("bathtub") or ml.begins_with("toilet") or ml.begins_with("shower") or ml.begins_with("bathroomsink"):
+		ov.albedo_color = Color(0.72, 0.74, 0.72)
+		ov.roughness = 0.28
+	elif ml.begins_with("kitchenfridge") or ml.begins_with("washer") or ml.begins_with("dryer") or ml.begins_with("kitchenstove") or ml.begins_with("kitchenmicrowave") or ml.begins_with("trashcan") or ml.begins_with("kitchensink"):
+		ov.albedo_color = Color(0.56, 0.58, 0.6)
+		ov.roughness = 0.45
+		ov.metallic = 0.45
+	elif ml.begins_with("bed") or ml.begins_with("cabinetbed"):
+		ov.albedo_color = Color(0.3, 0.19, 0.14)
+		ov.roughness = 0.95
+	elif ml.begins_with("cardboard"):
+		ov.albedo_color = Color(0.4, 0.3, 0.19)
+		ov.roughness = 1.0
+	else:
+		ov.albedo_color = Color(0.33, 0.23, 0.15)
+		ov.roughness = 0.75
+		if ResourceLoader.exists("res://assets/tex/wood_c.jpg"):
+			ov.albedo_texture = load("res://assets/tex/wood_c.jpg") as Texture2D
+			ov.uv1_scale = Vector3(2, 2, 2)
+			if ResourceLoader.exists("res://assets/tex/wood_n.jpg"):
+				ov.normal_enabled = true
+				ov.normal_texture = load("res://assets/tex/wood_n.jpg") as Texture2D
+	for mc in n.find_children("*", "MeshInstance3D", true, false):
+		(mc as MeshInstance3D).material_override = ov
 
 func _wardrobe(idx: int, pos: Vector3, face_y: float) -> void:
 	var root := Node3D.new()
@@ -379,12 +409,21 @@ func _build_room(idx: int) -> void:
 	solid(Vector3(w, 4.1, 0.4), Vector3(ox, 1.9, d * 0.5), wall_m)
 	solid(Vector3(0.4, 4.1, d), Vector3(ox - w * 0.5, 1.9, 0), wall_m)
 	solid(Vector3(0.4, 4.1, d), Vector3(ox + w * 0.5, 1.9, 0), wall_m)
-	var dm := emit_mat(Color(0.3, 0.45, 0.3), Color(0.2, 0.9, 0.35), 0.25, 0.6)
+	var dm := emit_mat(Color(0.26, 0.17, 0.1), Color(0.25, 0.8, 0.4), 0.1, 0.75)
+	if ResourceLoader.exists("res://assets/tex/wood_c.jpg"):
+		dm.albedo_texture = load("res://assets/tex/wood_c.jpg") as Texture2D
+		dm.uv1_scale = Vector3(1.2, 2.4, 1)
 	room_mats.append(dm)
 	var dn := Node3D.new()
 	dn.position = Vector3(ox, 0.0, r["doorz"])
 	add_child(dn)
+	var dframe := mat(Color(0.15, 0.1, 0.065), 0.85, "wood_c.jpg", Vector3(1, 1, 1), "wood_n.jpg")
+	prop(Vector3(0.24, 3.6, 0.4), Vector3(-1.32, 1.8, 0.02), dframe, dn)
+	prop(Vector3(0.24, 3.6, 0.4), Vector3(1.32, 1.8, 0.02), dframe, dn)
+	prop(Vector3(2.88, 0.3, 0.4), Vector3(0, 3.35, 0.02), dframe, dn)
 	prop(Vector3(2.4, 3.2, 0.24), Vector3(0, 1.6, 0), dm, dn)
+	prop(Vector3(0.9, 0.12, 0.08), Vector3(0, 3.35, 0.24), emit_mat(Color(0.1, 0.3, 0.15), Color(0.25, 1.0, 0.45), 1.6, 0.4), dn)
+	prop(Vector3(0.1, 0.1, 0.3), Vector3(0.85, 1.45, 0.16), mat(Color(0.8, 0.66, 0.32), 0.3, "", Vector3.ONE, "", 0.85), dn)
 	room_doors.append(dn)
 	if idx == 0:
 		_build_library(ox)
@@ -471,7 +510,7 @@ func _build_library(ox: float) -> void:
 	_wardrobe(0, Vector3(ox + 10.5, 0, 11.6), 180.0)
 	_wardrobe(0, Vector3(ox + 11.9, 0, -9.0), 270.0)
 	_wardrobe(0, Vector3(ox - 11.9, 0, -8.0), 90.0)
-	var km := emit_mat(Color(0.95, 0.8, 0.3), Color(1.0, 0.8, 0.25), 2.8, 0.3)
+	var km := emit_mat(Color(0.95, 0.8, 0.3), Color(1.0, 0.8, 0.25), 1.5, 0.3)
 	var kn := Node3D.new()
 	kn.position = Vector3(ox - 9.2, 1.06, -9.2)
 	add_child(kn)
@@ -521,11 +560,18 @@ func _build_attic(ox: float) -> void:
 	mdl("cardboardBoxClosed", Vector3(ox - 7.5, 0, -1.5), 0.9)
 	mdl("coatRackStanding", Vector3(ox + 7.6, 0, -1), 1.8)
 	mdl("tableCoffee", Vector3(ox, 0, 2.5), 1.3)
-	var lm := emit_mat(Color(1.0, 0.85, 0.5), Color(1.0, 0.75, 0.35), 3.0, 0.4)
+	var lm := emit_mat(Color(0.9, 0.62, 0.32), Color(1.0, 0.62, 0.26), 1.15, 0.4)
 	var ln := Node3D.new()
 	ln.position = Vector3(ox + 2.6, 1.15, 2.5)
 	add_child(ln)
 	prop(Vector3(0.24, 0.34, 0.24), Vector3.ZERO, lm, ln)
+	var ll := OmniLight3D.new()
+	ll.position = Vector3(0, 0.12, 0)
+	ll.light_color = Color(1.0, 0.65, 0.35)
+	ll.light_energy = 1.3
+	ll.omni_range = 5.5
+	ll.omni_attenuation = 1.0
+	ln.add_child(ll)
 	room_nodes[2] = {"node": ln, "pos": ln.position}
 
 func _build_kitchen(ox: float) -> void:
@@ -657,17 +703,47 @@ func _exterior() -> void:
 	var porch_light := OmniLight3D.new()
 	porch_light.position = Vector3(0, 4.2, -131.0)
 	porch_light.light_color = Color(1.0, 0.7, 0.4)
-	porch_light.light_energy = 2.4
-	porch_light.omni_range = 15.0
+	porch_light.light_energy = 4.2
+	porch_light.omni_range = 20.0
 	porch_light.omni_attenuation = 1.3
 	exterior.add_child(porch_light)
 	moon = DirectionalLight3D.new()
 	moon.light_color = Color(0.52, 0.62, 0.95)
-	moon.light_energy = 0.55
+	moon.light_energy = 1.0
 	moon.rotation_degrees = Vector3(-38, -28, 0)
 	moon.shadow_enabled = false
 	moon.visible = false
 	add_child(moon)
+	var rngs := RandomNumberGenerator.new()
+	rngs.seed = 7
+	var sm := MultiMesh.new()
+	sm.transform_format = MultiMesh.TRANSFORM_3D
+	sm.use_colors = true
+	var sbx := BoxMesh.new()
+	sbx.size = Vector3(1.0, 1.0, 1.0)
+	sm.mesh = sbx
+	sm.instance_count = 150
+	for i in range(150):
+		var az: float = rngs.randf_range(0.0, TAU)
+		var el: float = rngs.randf_range(0.1, 1.45)
+		var sdir := Vector3(cos(el) * sin(az), sin(el), -cos(el) * cos(az))
+		var sp: Vector3 = Vector3(0, 0, -100) + sdir * 150.0
+		var ssz: float = rngs.randf_range(0.45, 1.3)
+		sm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(ssz, ssz, ssz)), sp))
+		var br: float = rngs.randf_range(0.35, 1.0)
+		sm.set_instance_color(i, Color(br, br, br * 1.1))
+	var smi := MultiMeshInstance3D.new()
+	smi.multimesh = sm
+	var smat := StandardMaterial3D.new()
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.vertex_color_use_as_albedo = true
+	smat.emission_enabled = true
+	smat.emission = Color(0.82, 0.86, 1.0)
+	smat.emission_energy_multiplier = 2.2
+	smat.disable_fog = true
+	smi.material_override = smat
+	smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	exterior.add_child(smi)
 
 func _player() -> void:
 	player = CharacterBody3D.new()
@@ -688,10 +764,10 @@ func _player() -> void:
 	torch = SpotLight3D.new()
 	torch.position = Vector3(0.18, -0.12, 0.05)
 	torch.light_color = Color(1.0, 0.94, 0.82)
-	torch.light_energy = 5.5
+	torch.light_energy = 2.4
 	torch.spot_range = 22.0
-	torch.spot_angle = 26.0
-	torch.spot_attenuation = 1.1
+	torch.spot_angle = 30.0
+	torch.spot_attenuation = 0.9
 	torch.shadow_enabled = true
 	cam.add_child(torch)
 
@@ -1027,8 +1103,8 @@ func _ui() -> void:
 	msg_label.anchor_bottom = 1.0
 	msg_label.offset_left = -360
 	msg_label.offset_right = 360
-	msg_label.offset_top = -216
-	msg_label.offset_bottom = -168
+	msg_label.offset_top = -150
+	msg_label.offset_bottom = -106
 	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	msg_label.add_theme_font_size_override("font_size", 20)
 	msg_label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.7))

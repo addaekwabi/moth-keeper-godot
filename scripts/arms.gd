@@ -491,6 +491,25 @@ func _spawn_props(cur: Node) -> void:
 		var c: Vector3 = box.get_center() * s
 		var pos: Vector3 = d[1]
 		(n as Node3D).position = Vector3(pos.x - c.x, pos.y - box.position.y * s, pos.z - c.z)
+		var nml: String = str(d[0]).to_lower()
+		var ov := StandardMaterial3D.new()
+		if nml.contains("sofa") or nml.contains("rug"):
+			ov.albedo_color = Color(0.22, 0.2, 0.19) if nml.contains("sofa") else Color(0.22, 0.12, 0.11)
+			ov.roughness = 0.95
+		elif nml.contains("plant"):
+			ov.albedo_color = Color(0.12, 0.2, 0.12)
+			ov.roughness = 0.9
+		elif nml.contains("lamp"):
+			ov.albedo_color = Color(0.3, 0.27, 0.22)
+			ov.roughness = 0.6
+		else:
+			ov.albedo_color = Color(0.3, 0.2, 0.13)
+			ov.roughness = 0.8
+			if ResourceLoader.exists("res://assets/tex/wood_c.jpg"):
+				ov.albedo_texture = load("res://assets/tex/wood_c.jpg") as Texture2D
+				ov.uv1_scale = Vector3(2, 2, 2)
+		for mc in n.find_children("*", "MeshInstance3D", true, false):
+			(mc as MeshInstance3D).material_override = ov
 
 func _aabb(n: Node, xf: Transform3D) -> AABB:
 	var t := xf
@@ -539,11 +558,11 @@ func _spawn(cur: Node) -> void:
 	base_pos = inst.position
 	_hide_shadows(inst)
 	var warm := StandardMaterial3D.new()
-	warm.albedo_color = Color(0.86, 0.74, 0.64)
+	warm.albedo_color = Color(0.6, 0.53, 0.48)
 	warm.roughness = 0.8
 	warm.emission_enabled = true
 	warm.emission = Color(0.34, 0.28, 0.24)
-	warm.emission_energy_multiplier = 0.35
+	warm.emission_energy_multiplier = 0.12
 	var tex_found: Texture2D = null
 	for c in inst.find_children("*", "MeshInstance3D", true, false):
 		var mi := c as MeshInstance3D
@@ -558,4 +577,4 @@ func _spawn(cur: Node) -> void:
 		mi.material_override = warm
 	if tex_found != null:
 		warm.albedo_texture = tex_found
-		warm.albedo_color = Color(0.95, 0.9, 0.86)
+		warm.albedo_color = Color(0.66, 0.6, 0.56)
