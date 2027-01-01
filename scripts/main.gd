@@ -124,7 +124,7 @@ var spoken := {}
 const RM := [
 	{"nm": "The Library", "ox": 0.0, "w": 28.0, "d": 28.0, "obj": "key", "doorz": -13.6, "ft": "wood_c.jpg", "fc": Color(0.42, 0.3, 0.2), "wt": "wall_c.jpg", "wc": Color(0.6, 0.56, 0.47)},
 	{"nm": "The Cellar", "ox": 60.0, "w": 20.0, "d": 20.0, "obj": "fuse", "doorz": -9.6, "ft": "tile_c.jpg", "fc": Color(0.55, 0.55, 0.58), "wt": "wall_c.jpg", "wc": Color(0.46, 0.45, 0.43)},
-	{"nm": "The Attic", "ox": 120.0, "w": 18.0, "d": 14.0, "obj": "lantern", "doorz": -6.4, "ft": "wood_c.jpg", "fc": Color(0.5, 0.38, 0.27), "wt": "wood_c.jpg", "wc": Color(0.58, 0.42, 0.27)},
+	{"nm": "The Attic", "ox": 120.0, "w": 18.0, "d": 14.0, "obj": "lantern", "doorz": -6.4, "ft": "wood_c.jpg", "fc": Color(0.4, 0.33, 0.27), "wt": "wood_c.jpg", "wc": Color(0.44, 0.36, 0.29)},
 	{"nm": "The Kitchen", "ox": 180.0, "w": 16.0, "d": 12.0, "obj": "phone", "doorz": -5.6, "ft": "tile_c.jpg", "fc": Color(0.6, 0.6, 0.62), "wt": "wall_c.jpg", "wc": Color(0.62, 0.58, 0.5)},
 	{"nm": "The Bathroom", "ox": 240.0, "w": 10.0, "d": 8.0, "obj": "window", "doorz": 0.0, "ft": "tile_c.jpg", "fc": Color(0.64, 0.66, 0.66), "wt": "tile_c.jpg", "wc": Color(0.68, 0.7, 0.66)}
 ]
@@ -157,6 +157,7 @@ func _shot_run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots"))
 	await get_tree().process_frame
 	await _shot_wait(2)
+	await _shot_save("menu")
 	_start_game()
 	_begin_intro()
 	await _shot_wait(24)
@@ -190,6 +191,18 @@ func _shot_run() -> void:
 	player.rotation.y = 0.0
 	await _shot_wait(16)
 	await _shot_save("attic")
+	_auto_resume(3)
+	player.position = Vector3(180.3, 0.3, 4.8)
+	yaw = 0.0
+	player.rotation.y = 0.0
+	await _shot_wait(16)
+	await _shot_save("kitchen")
+	_auto_resume(4)
+	player.position = Vector3(240.3, 0.3, 2.6)
+	yaw = 0.0
+	player.rotation.y = 0.0
+	await _shot_wait(16)
+	await _shot_save("bathroom")
 	print("MK_SHOTS_DONE")
 	get_tree().quit()
 
@@ -290,7 +303,7 @@ func _env() -> void:
 	env.fog_density = 0.04
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 1.05
+	env.adjustment_saturation = 0.98
 	world_env = env
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -409,7 +422,7 @@ func _build_room(idx: int) -> void:
 	solid(Vector3(w, 4.1, 0.4), Vector3(ox, 1.9, d * 0.5), wall_m)
 	solid(Vector3(0.4, 4.1, d), Vector3(ox - w * 0.5, 1.9, 0), wall_m)
 	solid(Vector3(0.4, 4.1, d), Vector3(ox + w * 0.5, 1.9, 0), wall_m)
-	var dm := emit_mat(Color(0.26, 0.17, 0.1), Color(0.25, 0.8, 0.4), 0.1, 0.75)
+	var dm := emit_mat(Color(0.3, 0.2, 0.12), Color(0.25, 0.8, 0.4), 0.08, 0.75)
 	if ResourceLoader.exists("res://assets/tex/wood_c.jpg"):
 		dm.albedo_texture = load("res://assets/tex/wood_c.jpg") as Texture2D
 		dm.uv1_scale = Vector3(1.2, 2.4, 1)
@@ -422,7 +435,9 @@ func _build_room(idx: int) -> void:
 	prop(Vector3(0.24, 3.6, 0.4), Vector3(1.32, 1.8, 0.02), dframe, dn)
 	prop(Vector3(2.88, 0.3, 0.4), Vector3(0, 3.35, 0.02), dframe, dn)
 	prop(Vector3(2.4, 3.2, 0.24), Vector3(0, 1.6, 0), dm, dn)
-	prop(Vector3(0.9, 0.12, 0.08), Vector3(0, 3.35, 0.24), emit_mat(Color(0.1, 0.3, 0.15), Color(0.25, 1.0, 0.45), 1.6, 0.4), dn)
+	prop(Vector3(2.1, 0.16, 0.06), Vector3(0, 2.7, 0.14), dframe, dn)
+	prop(Vector3(2.1, 0.16, 0.06), Vector3(0, 0.55, 0.14), dframe, dn)
+	prop(Vector3(1.5, 0.16, 0.08), Vector3(0, 3.35, 0.26), emit_mat(Color(0.1, 0.3, 0.15), Color(0.22, 0.95, 0.42), 1.1, 0.4), dn)
 	prop(Vector3(0.1, 0.1, 0.3), Vector3(0.85, 1.45, 0.16), mat(Color(0.8, 0.66, 0.32), 0.3, "", Vector3.ONE, "", 0.85), dn)
 	room_doors.append(dn)
 	if idx == 0:
@@ -551,8 +566,8 @@ func _build_attic(ox: float) -> void:
 	for px in [-5.0, 5.0]:
 		for pz in [-2.5, 2.5]:
 			solid(Vector3(0.4, 3.2, 0.4), Vector3(ox + px, 1.6, pz), beam)
-	lamp(2, Vector3(ox - 4.5, 2.7, 0), Color(1.0, 0.7, 0.42), 1.2, 8.5)
-	lamp(2, Vector3(ox + 4.5, 2.7, 0), Color(1.0, 0.7, 0.42), 1.2, 8.5)
+	lamp(2, Vector3(ox - 4.5, 2.7, 0), Color(1.0, 0.8, 0.6), 1.0, 9.0)
+	lamp(2, Vector3(ox + 4.5, 2.7, 0), Color(1.0, 0.8, 0.6), 1.0, 9.0)
 	_wardrobe(2, Vector3(ox - 8.2, 0, 4), 90.0)
 	_wardrobe(2, Vector3(ox + 8.2, 0, 4), 270.0)
 	mdl("bedSingle", Vector3(ox - 6, 0, -4.5), 1.9)
@@ -649,12 +664,12 @@ func _exterior() -> void:
 	add_child(exterior)
 	exterior.visible = false
 	var ground_m := StandardMaterial3D.new()
-	ground_m.albedo_color = Color(0.07, 0.09, 0.07)
+	ground_m.albedo_color = Color(0.11, 0.13, 0.1)
 	ground_m.roughness = 1.0
 	var path_m := StandardMaterial3D.new()
-	path_m.albedo_color = Color(0.2, 0.2, 0.18)
+	path_m.albedo_color = Color(0.3, 0.28, 0.24)
 	path_m.roughness = 0.95
-	var wall_m := mat(Color(0.2, 0.17, 0.15), 0.95, "wall_c.jpg", Vector3(4, 2, 4), "wall_n.jpg")
+	var wall_m := mat(Color(0.3, 0.26, 0.22), 0.95, "wall_c.jpg", Vector3(4, 2, 4), "wall_n.jpg")
 	var roof_m := StandardMaterial3D.new()
 	roof_m.albedo_color = Color(0.05, 0.05, 0.06)
 	roof_m.roughness = 0.8
@@ -690,12 +705,14 @@ func _exterior() -> void:
 	ex_door = prop(Vector3(2.4, 3.3, 0.2), Vector3(0, 1.65, -133.45), door_m, exterior)
 	prop(Vector3(3.2, 0.18, 0.3), Vector3(0, 3.65, -133.45), dark_m, exterior)
 	# mountain range behind the mansion
-	_peak(0.0, -196.0, 84.0, 66.0, Color(0.085, 0.095, 0.13))
-	_peak(0.0, -196.0, 24.0, 19.0, Color(0.46, 0.5, 0.58))
-	_peak(-58.0, -178.0, 48.0, 36.0, Color(0.075, 0.085, 0.115))
-	_peak(-58.0, -178.0, 13.0, 10.0, Color(0.4, 0.44, 0.52))
-	_peak(54.0, -184.0, 56.0, 40.0, Color(0.08, 0.09, 0.12))
-	_peak(54.0, -184.0, 15.0, 11.0, Color(0.42, 0.46, 0.54))
+	_peak(0.0, -196.0, 84.0, 66.0, Color(0.17, 0.19, 0.27))
+	_peak(0.0, -196.0, 24.0, 19.0, Color(0.52, 0.56, 0.66))
+	_peak(-58.0, -178.0, 48.0, 36.0, Color(0.15, 0.17, 0.24))
+	_peak(-58.0, -178.0, 13.0, 10.0, Color(0.46, 0.5, 0.6))
+	_peak(54.0, -184.0, 56.0, 40.0, Color(0.16, 0.18, 0.25))
+	_peak(54.0, -184.0, 15.0, 11.0, Color(0.48, 0.52, 0.62))
+	_peak(-112.0, -192.0, 60.0, 44.0, Color(0.13, 0.15, 0.22))
+	_peak(114.0, -194.0, 68.0, 48.0, Color(0.135, 0.155, 0.225))
 	# gate pillars at the start of the drive
 	for sx in [-1.0, 1.0]:
 		prop(Vector3(1.0, 3.6, 1.0), Vector3(sx * 3.4, 1.8, -80.0), dark_m, exterior)
@@ -764,7 +781,7 @@ func _player() -> void:
 	torch = SpotLight3D.new()
 	torch.position = Vector3(0.18, -0.12, 0.05)
 	torch.light_color = Color(1.0, 0.94, 0.82)
-	torch.light_energy = 2.4
+	torch.light_energy = 1.9
 	torch.spot_range = 22.0
 	torch.spot_angle = 30.0
 	torch.spot_attenuation = 0.9
