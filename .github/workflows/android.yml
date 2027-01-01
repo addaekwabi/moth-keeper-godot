@@ -35,6 +35,11 @@ jobs:
         run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - name: Import assets
         run: docker run --rm -v "$PWD":/project -w /project barichello/godot-ci:4.3 godot --headless --path . --import
+      - name: Smoke test main scene
+        run: |
+          docker run --rm -v "$PWD":/project -w /project barichello/godot-ci:4.3 godot --headless --path . --quit-after 5 > smoke.log 2>&1 || true
+          cat smoke.log
+          if grep -q "SCRIPT ERROR" smoke.log; then echo "main scene script error"; exit 1; fi
       - name: Export APK
         run: |
           mkdir -p build
