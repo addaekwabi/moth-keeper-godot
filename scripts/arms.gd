@@ -22,6 +22,7 @@ var wolf_lunge := 0.0
 var mskel: Skeleton3D
 var mobj: Node3D
 var moth_static: MeshInstance3D
+var moth_bill_on := false
 var moth_mscale := 1.0
 var moth_meshes := {}
 var moth_pose_cur := ""
@@ -404,7 +405,41 @@ func _upgrade_moth(cur: Node) -> void:
 		src_mi.visible = false
 		moth_static = st
 		_build_moth_poses(src_mi)
-		if moth_meshes.has("idle"):
+		if ResourceLoader.exists("res://assets/tex/moth_blender.jpg"):
+			moth_bill_on = true
+			st.mesh = null
+			st.transform = Transform3D(Basis.IDENTITY, Vector3(box.get_center().x, box.position.y + (2.15 / s) * 0.5, box.get_center().z))
+			var quad := QuadMesh.new()
+			quad.size = Vector2(1.66 / s, 2.12 / s)
+			var bsh := Shader.new()
+			bsh.code = """shader_type spatial;
+render_mode unshaded, cull_disabled, fog_disabled, shadows_disabled;
+uniform sampler2D tex : source_color;
+uniform vec3 keyc = vec3(0.306, 0.306, 0.306);
+uniform float th = 0.09;
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	vec3 sc = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), 1.0);
+	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(sc.x, 0.0, 0.0, 0.0), vec4(0.0, sc.y, 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));
+}
+void fragment() {
+	vec4 c = texture(tex, UV);
+	if (distance(c.rgb, keyc) < th) { discard; }
+	ALBEDO = c.rgb;
+}
+"""
+			var bm := ShaderMaterial.new()
+			bm.shader = bsh
+			bm.set_shader_parameter("tex", load("res://assets/tex/moth_blender.jpg") as Texture2D)
+			var bill := MeshInstance3D.new()
+			bill.name = "moth_bill"
+			bill.mesh = quad
+			bill.material_override = bm
+			bill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			bill.extra_cull_margin = 4.0
+			st.add_child(bill)
+			print("MK_MOTH_BILL on")
+		elif moth_meshes.has("idle"):
 			st.mesh = moth_meshes["idle"]
 			moth_pose_cur = "idle"
 		print("MK_MOTH_STATIC on poses=" + str(moth_meshes.keys()))
@@ -546,7 +581,7 @@ func _anim_moth(cur: Node, delta: float) -> void:
 		lean -= 0.26 * moth_hit
 		moth_hit = maxf(0.0, moth_hit - delta * 2.6)
 	var want_pose: String = "reach" if (mode == 2 or moth_hit > 0.05) else "idle"
-	if want_pose != moth_pose_cur and moth_meshes.has(want_pose) and moth_static != null and is_instance_valid(moth_static):
+	if not moth_bill_on and want_pose != moth_pose_cur and moth_meshes.has(want_pose) and moth_static != null and is_instance_valid(moth_static):
 		moth_static.mesh = moth_meshes[want_pose]
 		moth_pose_cur = want_pose
 	if moth_static != null and is_instance_valid(moth_static):
