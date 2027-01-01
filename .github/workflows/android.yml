@@ -17,12 +17,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply pending source patch
         run: |
-          curl -fsSL -o patch41.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch41.zip" && unzip -o -q patch41.zip scripts.patch || true
+          curl -fsSL -o patch42.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch42.zip" && unzip -o -q patch42.zip scripts.patch || true
           if [ -f scripts.patch ]; then
             patch -p1 --forward < scripts.patch || true
             rm -f scripts.patch
             sha256sum scripts/main.gd scripts/arms.gd
-            echo "018f9c3bad153cd69621a28687fc974ddd41bcd3071f9f5f7fefce52e47b02d6  scripts/main.gd" | sha256sum -c -
+            echo "1583671a957a2805ecc7bc7e68c3c7c1c3dee7063bf2b47c50d374c4d3222b7c  scripts/main.gd" | sha256sum -c -
             echo "0034e0dd56b6b378b8e47e3b3ba641e3207f0a9b690429ec03145b6cb141f07f  scripts/arms.gd" | sha256sum -c -
             git add -A
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Apply source patch [skip ci]" || true
@@ -82,9 +82,11 @@ jobs:
       - name: Playtest bot (real movement walkthrough)
         continue-on-error: true
         run: |
-          docker run --rm -v "$PWD":/project -w /project barichello/godot-ci:4.3 godot --headless --path . --quit-after 30000 -- --play > play.log 2>&1 || true
-          grep -E "BOT_|SCRIPT ERROR|Parse Error" play.log | head -160 || true
+          mkdir -p shots && chmod 777 shots
+          docker run --rm -v "$PWD":/project -w /project -e LIBGL_ALWAYS_SOFTWARE=1 barichello/godot-ci:4.3 bash -c "apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 >/dev/null 2>&1; timeout 420 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-driver opengl3 --path . --resolution 1280x720 -- --play" > play.log 2>&1 || true
+          grep -E "BOT_|MK_SHOT bot_|SCRIPT ERROR|Parse Error" play.log | head -160 || true
           tail -5 play.log || true
+          ls -la shots || true
       - name: Render screenshots (software GL)
         continue-on-error: true
         run: |
