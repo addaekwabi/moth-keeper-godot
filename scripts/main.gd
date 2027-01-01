@@ -78,6 +78,15 @@ var card_layer: CanvasLayer
 var card_title: Label
 var card_sub: Label
 var q_hold := false
+var play_mode := false
+var bot_i := 0
+var bot_stuck_t := 0.0
+var bot_last_pos := Vector3.ZERO
+var bot_side_t := 0.0
+var bot_side_dir := 1.0
+var bot_use_t := 0.0
+var bot_t0 := 0.0
+var bot_hits := 0
 var lamps: Array = []
 var waypoints: Array = []
 var wpi := 0
@@ -195,7 +204,13 @@ func _ready() -> void:
 		shot_mode = true
 	if OS.get_cmdline_user_args().has("--movie"):
 		movie_mode = true
-	if Engine.has_meta("mk_retry_ch"):
+	if OS.get_cmdline_user_args().has("--play"):
+		play_mode = true
+	if play_mode:
+		_start_game()
+		_begin_intro()
+		bot_last_pos = player.position
+	elif Engine.has_meta("mk_retry_ch"):
 		var rc: int = int(Engine.get_meta("mk_retry_ch"))
 		Engine.remove_meta("mk_retry_ch")
 		_auto_resume(rc)
@@ -2797,6 +2812,11 @@ func _end_game(won: bool) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _damage(amount: float, from: Vector3) -> void:
+	if play_mode:
+		bot_hits += 1
+		print("BOT_HIT ch=" + str(chapter) + " dmg=" + str(int(amount)) + " pos=(" + str(snappedf(player.position.x, 0.1)) + "," + str(snappedf(player.position.z, 0.1)) + ")")
+		hp = 100.0
+		return
 	hp = max(0.0, hp - amount)
 	hurt_t = 0.5
 	if sfx.stream != null:
@@ -3006,6 +3026,121 @@ func _los(from: Vector3, to: Vector3) -> bool:
 	var hit := space.intersect_ray(q)
 	return hit.is_empty()
 
+func _bot_use_now() -> void:
+	bot_use_t = 0.0
+	use_held = true
+	_use()
+	use_held = false
+
+func _bot_tick(delta: float) -> void:
+	bot_t0 += delta
+	if bot_t0 > 480.0:
+		print("BOT_TIMEOUT ch=" + str(chapter) + " state=" + state + " obj_done=" + str(obj_done) + " pos=(" + str(snappedf(player.position.x, 0.1)) + "," + str(snappedf(player.position.z, 0.1)) + ")")
+		get_tree().quit()
+		return
+	if state == "won":
+		print("BOT_COMPLETE chapters=5 secs=" + str(int(bot_t0)) + " hits=" + str(bot_hits))
+		get_tree().quit()
+		return
+	if state == "dead":
+		print("BOT_DIED ch=" + str(chapter) + " pos=(" + str(snappedf(player.position.x, 0.1)) + "," + str(snappedf(player.position.z, 0.1)) + ")")
+		_retry_chapter()
+		return
+	if state == "trans" or state == "card" or state == "menu" or state == "paused":
+		touch_joy = Vector2.ZERO
+		return
+	if bot_side_t > 0.0:
+		bot_side_t -= delta
+		touch_joy = Vector2(bot_side_dir * 0.9, -0.55)
+		use_held = false
+		return
+	var tgt := Vector3.ZERO
+	var hold_use := false
+	var stop_all := false
+	if state == "intro":
+		var wps: Array = [Vector3(6.4, 0.3, -98.0), Vector3(6.4, 0.3, -121.0), Vector3(0.0, 0.3, -131.0)]
+		var wi: int = clampi(bot_i, 0, 2)
+		var wpv: Vector3 = wps[wi]
+		tgt = wpv
+		if Vector2(player.position.x - wpv.x, player.position.z - wpv.z).length() < 1.4:
+			if bot_i < 2:
+				bot_i += 1
+		var dd0: float = Vector2(player.position.x - EX_DOOR.x, player.position.z - EX_DOOR.z).length()
+		if dd0 < 3.2:
+			bot_use_t += delta
+			if bot_use_t > 0.3:
+				_bot_use_now()
+		else:
+			bot_use_t = 0.0
+	elif state == "playing":
+		var o: String = room_obj[chapter]
+		if not obj_done:
+			var nd = null
+			if chapter >= 0 and chapter < room_nodes.size():
+				nd = room_nodes[chapter].get("node")
+			if nd != null and is_instance_valid(nd):
+				tgt = (nd as Node3D).position
+				var d2: float = Vector2(player.position.x - tgt.x, player.position.z - tgt.z).length()
+				if d2 < 2.0:
+					stop_all = true
+					if o == "phone":
+						use_held = true
+					else:
+						use_held = false
+						bot_use_t += delta
+						if bot_use_t > 0.25:
+							_bot_use_now()
+				else:
+					use_held = false
+					bot_use_t = 0.0
+			else:
+				tgt = Vector3(RM[chapter]["ox"], 0.3, -2.0)
+		else:
+			use_held = false
+			if chapter < 4:
+				var dn: Node3D = room_doors[chapter]
+				if not door_opened(chapter):
+					tgt = dn.position
+					if Vector2(player.position.x - tgt.x, player.position.z - tgt.z).length() < 2.2:
+						bot_use_t += delta
+						if bot_use_t > 0.25:
+							_bot_use_now()
+					else:
+						bot_use_t = 0.0
+				else:
+					tgt = dn.position + Vector3(0.0, 0.0, -2.0)
+			else:
+				var nd4 = room_nodes[4].get("node")
+				if nd4 != null and is_instance_valid(nd4):
+					tgt = (nd4 as Node3D).position
+					if Vector2(player.position.x - tgt.x, player.position.z - tgt.z).length() < 2.0:
+						bot_use_t += delta
+						if bot_use_t > 0.25:
+							_bot_use_now()
+					else:
+						bot_use_t = 0.0
+	var dx: float = tgt.x - player.position.x
+	var dz: float = tgt.z - player.position.z
+	var dd: float = Vector2(dx, dz).length()
+	if stop_all and not hold_use:
+		touch_joy = Vector2.ZERO
+	elif dd > 0.12:
+		var want: float = atan2(-dx, -dz)
+		yaw = lerp_angle(yaw, want, clampf(delta * 6.0, 0.0, 1.0))
+		pitch = lerpf(pitch, 0.0, clampf(delta * 4.0, 0.0, 1.0))
+		touch_joy = Vector2(0.0, -1.0)
+	else:
+		touch_joy = Vector2.ZERO
+	bot_stuck_t += delta
+	if bot_stuck_t >= 0.6:
+		var moved: float = Vector2(player.position.x - bot_last_pos.x, player.position.z - bot_last_pos.z).length()
+		if moved < 0.18 and dd > 2.2 and touch_joy.length() > 0.5:
+			print("BOT_STUCK ch=" + str(chapter) + " state=" + state + " pos=(" + str(snappedf(player.position.x, 0.1)) + "," + str(snappedf(player.position.z, 0.1)) + ") tgt=(" + str(snappedf(tgt.x, 0.1)) + "," + str(snappedf(tgt.z, 0.1)) + ") obj_done=" + str(obj_done))
+			bot_side_t = 2.2
+			bot_side_dir = -bot_side_dir
+		bot_last_pos = player.position
+		bot_stuck_t = 0.0
+
 func _smoke_tick() -> void:
 	use_held = false
 	if state == "menu":
@@ -3071,6 +3206,8 @@ func _smoke_tick() -> void:
 		return
 
 func _process(delta: float) -> void:
+	if play_mode:
+		_bot_tick(delta)
 	if flare_stag > 0.0:
 		flare_stag = maxf(0.0, flare_stag - delta)
 	if flare_flash > 0.0:
