@@ -1063,7 +1063,7 @@ func _exterior() -> void:
 	add_child(exterior)
 	exterior.visible = false
 	var ground_m := StandardMaterial3D.new()
-	ground_m.albedo_color = Color(0.055, 0.07, 0.055)
+	ground_m.albedo_color = Color(0.075, 0.09, 0.07)
 	ground_m.roughness = 1.0
 	var path_m := StandardMaterial3D.new()
 	path_m.albedo_color = Color(0.2, 0.19, 0.165)
@@ -1240,7 +1240,7 @@ func _exterior() -> void:
 	var leaf_m := StandardMaterial3D.new()
 	leaf_m.albedo_color = Color(0.05, 0.085, 0.05)
 	leaf_m.roughness = 1.0
-	var water_m := emit_mat(Color(0.12, 0.2, 0.3), Color(0.25, 0.42, 0.65), 0.5, 0.25)
+	var water_m := emit_mat(Color(0.14, 0.24, 0.36), Color(0.3, 0.5, 0.78), 1.3, 0.25)
 	var lamp_glow := emit_mat(Color(0.95, 0.8, 0.5), Color(1.0, 0.72, 0.38), 2.4, 0.4)
 	# gravel widening round the drive
 	prop(Vector3(16.0, 0.04, 40.0), Vector3(0.0, 0.015, -104.0), path_m, exterior)
@@ -1253,6 +1253,13 @@ func _exterior() -> void:
 	_mcyl(Vector3(0.0, 1.7, -112.0), Vector3(0.28, 0.42, 2.0), stone_m)
 	_mcyl(Vector3(0.0, 2.45, -112.0), Vector3(1.15, 0.5, 0.4), stone_m)
 	_mcyl(Vector3(0.0, 2.68, -112.0), Vector3(0.95, 0.95, 0.05), water_m)
+	var fl2 := OmniLight3D.new()
+	fl2.position = Vector3(0.0, 2.2, -110.4)
+	fl2.light_color = Color(0.66, 0.78, 1.0)
+	fl2.light_energy = 1.6
+	fl2.omni_range = 13.0
+	fl2.omni_attenuation = 1.3
+	exterior.add_child(fl2)
 	prop(Vector3(0.5, 1.9, 0.55), Vector3(0.0, 3.6, -112.0), stone_m, exterior)
 	prop(Vector3(0.42, 0.42, 0.5), Vector3(0.0, 4.72, -112.0), stone_m, exterior)
 	prop(Vector3(1.15, 0.28, 0.5), Vector3(0.0, 4.35, -112.0), stone_m, exterior)
@@ -1340,14 +1347,13 @@ func _exterior() -> void:
 		_mcyl(Vector3(lx, 1.6, lz), Vector3(0.07, 0.11, 3.2), iron_m)
 		prop(Vector3(0.34, 0.46, 0.34), Vector3(lx, 3.4, lz), dark_m, exterior)
 		prop(Vector3(0.24, 0.34, 0.24), Vector3(lx, 3.4, lz), lamp_glow, exterior)
-		if absf(lx) > 0.0 and int(lp[1]) % 2 == 0:
-			var ll := OmniLight3D.new()
-			ll.position = Vector3(lx, 3.3, lz)
-			ll.light_color = Color(1.0, 0.72, 0.4)
-			ll.light_energy = 1.3
-			ll.omni_range = 10.0
-			ll.omni_attenuation = 1.5
-			exterior.add_child(ll)
+		var ll := OmniLight3D.new()
+		ll.position = Vector3(lx, 3.3, lz)
+		ll.light_color = Color(1.0, 0.72, 0.4)
+		ll.light_energy = 1.5
+		ll.omni_range = 11.0
+		ll.omni_attenuation = 1.4
+		exterior.add_child(ll)
 	# stable / gardener's outbuilding to the right of the house
 	_esolid(Vector3(9.0, 4.6, 6.5), Vector3(31.0, 2.3, -120.0), wall_m)
 	var opr := MeshInstance3D.new()
@@ -1379,8 +1385,8 @@ func _exterior() -> void:
 	# moon disc
 	var moon_disc := MeshInstance3D.new()
 	var sm2 := SphereMesh.new()
-	sm2.radius = 5.5
-	sm2.height = 11.0
+	sm2.radius = 7.5
+	sm2.height = 15.0
 	sm2.radial_segments = 16
 	sm2.rings = 8
 	moon_disc.mesh = sm2
@@ -1388,7 +1394,7 @@ func _exterior() -> void:
 	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mm.albedo_color = Color(0.86, 0.9, 1.0)
 	moon_disc.material_override = mm
-	moon_disc.position = Vector3(-52.0, 47.0, -238.0)
+	moon_disc.position = Vector3(-39.0, 103.0, -236.0)
 	moon_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	exterior.add_child(moon_disc)
 	var porch_light := OmniLight3D.new()
@@ -1399,8 +1405,8 @@ func _exterior() -> void:
 	porch_light.omni_attenuation = 1.3
 	exterior.add_child(porch_light)
 	moon = DirectionalLight3D.new()
-	moon.light_color = Color(0.42, 0.52, 0.88)
-	moon.light_energy = 0.62
+	moon.light_color = Color(0.5, 0.58, 0.9)
+	moon.light_energy = 1.05
 	moon.rotation_degrees = Vector3(-38, -28, 0)
 	moon.shadow_enabled = false
 	moon.visible = false
