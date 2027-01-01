@@ -89,6 +89,9 @@ var smoke_mode := false
 var smoke_step := 0
 var smoke_hide := false
 var shot_mode := false
+var movie_mode := false
+var movie_t := 0.0
+var movie_done := {}
 var pres_btn: Button
 var pset_btn: Button
 var prestart_btn: Button
@@ -177,6 +180,8 @@ func _ready() -> void:
 		smoke_mode = true
 	if OS.get_cmdline_user_args().has("--shot"):
 		shot_mode = true
+	if OS.get_cmdline_user_args().has("--movie"):
+		movie_mode = true
 	if Engine.has_meta("mk_retry_ch"):
 		var rc: int = int(Engine.get_meta("mk_retry_ch"))
 		Engine.remove_meta("mk_retry_ch")
@@ -246,8 +251,23 @@ func _shot_run() -> void:
 		ar2.manim.stop()
 	if ar2 != null and "mskel" in ar2 and ar2.mskel != null and ar2.mskel.has_method("reset_bone_poses"):
 		ar2.mskel.reset_bone_poses()
+	var ar3 = get_node_or_null("/root/Arms")
+	var stat_test: MeshInstance3D = null
+	if ar3 != null and "mobj" in ar3 and ar3.mobj != null:
+		var mss = (ar3.mobj as Node).find_children("*", "MeshInstance3D", true, false)
+		if mss.size() > 0:
+			var srcm := mss[0] as MeshInstance3D
+			stat_test = MeshInstance3D.new()
+			stat_test.mesh = srcm.mesh
+			stat_test.material_override = srcm.get_active_material(0)
+			stat_test.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(stat_test)
+			var gt: Transform3D = srcm.global_transform
+			stat_test.transform = Transform3D(gt.basis, gt.origin + Vector3(-1.8, 0, 0))
 	await _shot_wait(4)
 	await _shot_save("moth_raw")
+	if stat_test != null:
+		stat_test.queue_free()
 	if ar2 != null and "manim" in ar2 and ar2.manim != null:
 		ar2.manim.play("idle")
 	await _shot_wait(4)
@@ -335,6 +355,54 @@ func _shot_run() -> void:
 	await _shot_save("won")
 	print("MK_SHOTS_DONE")
 	get_tree().quit()
+
+func _movie_tick(delta: float) -> void:
+	movie_t += delta
+	var t := movie_t
+	if t >= 2.0 and not movie_done.has("start"):
+		movie_done["start"] = true
+		_start_game()
+		_begin_intro()
+		player.position = Vector3(0.0, 0.3, -125.0)
+		yaw = 0.0
+		pitch = 0.0
+		player.rotation.y = 0.0
+		msg_t = 0.0
+	if state == "intro" and t < 4.6:
+		player.position.z = maxf(-131.0, -125.0 - (t - 2.0) * 3.4)
+		bob_t += delta * 9.0
+	if t >= 4.6 and not movie_done.has("door"):
+		movie_done["door"] = true
+		_use()
+	if t >= 7.2 and not movie_done.has("lib"):
+		movie_done["lib"] = true
+		player.position = Vector3(0.0, 0.3, 10.0)
+		yaw = 0.0
+		pitch = -0.05
+		player.rotation.y = 0.0
+		if moth != null:
+			moth.position = Vector3(0.35, 1.8, 5.6)
+			moth.look_at(Vector3(0.0, 1.8, 10.0), Vector3.UP)
+		mstate = "patrol"
+	if t >= 9.9 and not movie_done.has("chase"):
+		movie_done["chase"] = true
+	if t >= 9.9 and t < 11.6:
+		mstate = "chase"
+		last_seen = Vector3(player.position.x, 1.8, player.position.z)
+	if t >= 11.8 and not movie_done.has("cellar"):
+		movie_done["cellar"] = true
+		_auto_resume(1)
+	if t >= 13.5 and not movie_done.has("wolfset"):
+		movie_done["wolfset"] = true
+		player.position = Vector3(60.0, 0.3, -2.0)
+		yaw = PI
+		pitch = 0.0
+		player.rotation.y = yaw
+		var ar = get_node_or_null("/root/Arms")
+		if ar != null and "wolf" in ar and ar.wolf != null:
+			(ar.wolf as Node3D).position = Vector3(60.3, 0.0, 4.4)
+	if t >= 15.4:
+		get_tree().quit()
 
 func _shot_wait(n: int) -> void:
 	for i in range(n):
@@ -2163,6 +2231,8 @@ func _smoke_tick() -> void:
 func _process(delta: float) -> void:
 	if smoke_mode:
 		_smoke_tick()
+	if movie_mode:
+		_movie_tick(delta)
 	if state == "trans":
 		trans_t += delta
 		var ta := 0.0

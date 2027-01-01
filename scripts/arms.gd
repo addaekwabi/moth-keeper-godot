@@ -402,6 +402,11 @@ func _upgrade_moth(cur: Node) -> void:
 	if manim != null:
 		manim.play("idle")
 		print("MK_MOTH_ANIMS " + str(manim.get_animation_list()) + " bones=" + str(mb.size()))
+	print("MK_MOTH_DBG mobj=" + str(mobj.transform) + " mo=" + str((mo as Node3D).transform))
+	if mskel != null:
+		print("MK_MOTH_DBG skel=" + str(mskel.transform))
+	for mc2 in mobj.find_children("*", "MeshInstance3D", true, false):
+		print("MK_MOTH_DBG mi=" + str((mc2 as Node).name) + " " + str((mc2 as MeshInstance3D).transform) + " skelpath=" + str((mc2 as MeshInstance3D).skeleton))
 
 func _anim_moth(cur: Node, delta: float) -> void:
 	if manim == null or mobj == null or not is_instance_valid(mobj):
