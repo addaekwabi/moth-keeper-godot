@@ -523,10 +523,10 @@ func _texbib_material(col: Color, uv: Vector3, tex: String, nrm: String, rough: 
 		m.normal_scale = nscale
 	return m
 
-func _add_book(cur: Node, pos: Vector3, book_m: Material) -> void:
+func _add_book(mc: Node, pos: Vector3, book_m: Material) -> void:
 	var bh := Node3D.new()
 	bh.position = pos
-	cur.add_child(bh)
+	mc.add_child(bh)
 	var bm2 := MeshInstance3D.new()
 	var bx := BoxMesh.new()
 	bx.size = Vector3(0.28, 0.36, 0.08)
@@ -538,7 +538,7 @@ func _add_book(cur: Node, pos: Vector3, book_m: Material) -> void:
 	gl.light_energy = 1.4
 	gl.omni_range = 3.2
 	bh.add_child(gl)
-	var arr = cur.book_nodes
+	var arr = mc.book_nodes
 	arr.append(bh)
 
 func _book_mat() -> StandardMaterial3D:
@@ -555,9 +555,9 @@ func _enter(cur: Node, idx: int) -> void:
 	holder.name = "Chapter%d" % (idx + 1)
 	cur.add_child(holder)
 	if idx == 1:
-		_build_cellar(holder, ox)
+		_build_cellar(holder, ox, cur)
 	else:
-		_build_attic(holder, ox)
+		_build_attic(holder, ox, cur)
 	var door := MeshInstance3D.new()
 	var dm := BoxMesh.new()
 	dm.size = Vector3(2.2, 3.2, 0.25)
@@ -595,7 +595,7 @@ func _enter(cur: Node, idx: int) -> void:
 	if not OS.has_feature("mobile"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-func _build_cellar(holder: Node, ox: float) -> void:
+func _build_cellar(holder: Node, ox: float, mc: Node) -> void:
 	var floor_m := _texbib_material(Color(0.6, 0.6, 0.62), Vector3(6, 6, 6), "tile_c.jpg", "tile_n.jpg", 0.6, 1.2)
 	var wall_m := _texbib_material(Color(0.55, 0.53, 0.5), Vector3(6, 3, 6), "wall_c.jpg", "wall_n.jpg", 0.98, 1.6)
 	var pillar_m := _texbib_material(Color(0.5, 0.48, 0.45), Vector3(2, 3, 2), "wall_c.jpg", "wall_n.jpg", 0.95, 1.4)
@@ -618,12 +618,10 @@ func _build_cellar(holder: Node, ox: float) -> void:
 		holder.add_child(ol)
 	var book_m := _book_mat()
 	for bs in [Vector3(ox + 7, 0.9, -7), Vector3(ox - 7, 0.9, 6), Vector3(ox + 7, 0.9, 7)]:
-		_add_book(holder, bs, book_m)
-	for bs in [Vector3(ox + 7, 0.9, -7), Vector3(ox - 7, 0.9, 6), Vector3(ox + 7, 0.9, 7)]:
-		pass
-	_add_battery(holder, Vector3(ox + 5, 1.05, 2))
+		_add_book(mc, bs, book_m)
+	_add_battery(mc, Vector3(ox + 5, 1.05, 2))
 
-func _build_attic(holder: Node, ox: float) -> void:
+func _build_attic(holder: Node, ox: float, mc: Node) -> void:
 	var floor_m := _texbib_material(Color(0.55, 0.42, 0.3), Vector3(6, 6, 6), "wood_c.jpg", "wood_n.jpg", 0.75, 1.1)
 	var wall_m := _texbib_material(Color(0.62, 0.44, 0.28), Vector3(6, 3, 6), "wood_c.jpg", "wood_n.jpg", 0.9, 1.3)
 	var beam_m := _texbib_material(Color(0.35, 0.24, 0.15), Vector3(2, 2, 2), "wood_c.jpg", "wood_n.jpg", 0.85, 1.0)
@@ -648,5 +646,5 @@ func _build_attic(holder: Node, ox: float) -> void:
 		holder.add_child(ol)
 	var book_m := _book_mat()
 	for bs in [Vector3(ox - 6, 0.9, -4), Vector3(ox + 6, 0.9, 4), Vector3(ox + 3, 0.9, -5)]:
-		_add_book(holder, bs, book_m)
-	_add_battery(holder, Vector3(ox - 5, 1.05, 0))
+		_add_book(mc, bs, book_m)
+	_add_battery(mc, Vector3(ox - 5, 1.05, 0))
