@@ -16,8 +16,8 @@ jobs:
             patch -p1 --forward < scripts.patch || true
             rm -f scripts.patch
             sha256sum scripts/main.gd scripts/arms.gd
-            echo "ee541442bbe87850eb8c47a66987c2b46b2ae9d49587afe66eac449e901828d8  scripts/main.gd" | sha256sum -c -
-            echo "062a70b6692d37d815d567511bf0b4ec4453dcb6ce2cd7a70f618b893f4a1b13  scripts/arms.gd" | sha256sum -c -
+            echo "7bfda3d601ce2c0d6d76d7346170d30595f54f80f1e336a6122677a7a542e63b  scripts/main.gd" | sha256sum -c -
+            echo "278775d7d52f706694f90570a64dae97c18bf28a1db1a7dc6bc953697e7292dc  scripts/arms.gd" | sha256sum -c -
             git add -A
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Apply source patch [skip ci]" || true
             git push || true
