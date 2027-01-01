@@ -376,6 +376,19 @@ func _upgrade_moth(cur: Node) -> void:
 			src_mi = mi0
 			break
 	if src_mi != null:
+		var em: StandardMaterial3D = null
+		if ResourceLoader.exists("res://assets/tex/moth_albedo.jpg") and ResourceLoader.exists("res://assets/tex/moth_normal.png"):
+			em = StandardMaterial3D.new()
+			em.albedo_texture = load("res://assets/tex/moth_albedo.jpg") as Texture2D
+			em.normal_enabled = true
+			em.normal_texture = load("res://assets/tex/moth_normal.png") as Texture2D
+			em.normal_scale = 1.4
+			em.roughness = 0.62
+			em.metallic = 0.0
+			em.rim_enabled = true
+			em.rim = 0.25
+			em.rim_tint = 0.5
+			print("MK_MOTH_ENH on")
 		var st := MeshInstance3D.new()
 		st.name = "moth_static"
 		st.mesh = src_mi.mesh
@@ -383,6 +396,8 @@ func _upgrade_moth(cur: Node) -> void:
 			var ov = src_mi.get_surface_override_material(si2)
 			if ov != null:
 				st.set_surface_override_material(si2, ov)
+			if em != null:
+				st.set_surface_override_material(si2, em)
 		st.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		st.transform = src_mi.transform
 		mobj.add_child(st)

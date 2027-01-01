@@ -127,8 +127,8 @@ var heart: AudioStreamPlayer
 var sfx: AudioStreamPlayer
 var voice: AudioStreamPlayer
 var hud: CanvasLayer
-var hp_fill: ColorRect
-var st_fill: ColorRect
+var hp_fill: Panel
+var st_fill: Panel
 var obj_label: Label
 var msg_label: Label
 var sub_label: Label
@@ -282,13 +282,14 @@ func _shot_run() -> void:
 		moth.rotation.y += 1.15
 		await _shot_wait(3)
 		await _shot_save("moth_side")
-	player.position = Vector3(1000.0, 0.3, 9.62)
+	player.position = Vector3(1000.0, 0.3, 12.2)
 	yaw = 0.0
-	pitch = -0.265
+	pitch = -0.152
 	player.rotation.y = 0.0
+	cam.fov = 26.0
 	if moth != null:
 		moth.position = Vector3(1000.0, 1.8, 6.5)
-		moth.look_at(Vector3(1000.0, 1.8, 9.62), Vector3.UP)
+		moth.look_at(Vector3(1000.0, 1.8, 12.2), Vector3.UP)
 	state = "paused"
 	var ar4 = get_node_or_null("/root/Arms")
 	if ar4 != null and "moth_static" in ar4 and ar4.moth_static != null and "moth_meshes" in ar4 and ar4.moth_meshes.has("rest"):
@@ -315,17 +316,18 @@ func _shot_run() -> void:
 	kl.light_energy = 3.1
 	kl.omni_range = 12.0
 	kl.omni_attenuation = 1.2
-	kl.position = Vector3(999.2, 3.1, 9.2)
+	kl.position = Vector3(998.6, 3.2, 11.6)
 	add_child(kl)
 	var fl := OmniLight3D.new()
 	fl.light_color = Color(0.82, 0.87, 1.0)
 	fl.light_energy = 1.5
 	fl.omni_range = 12.0
 	fl.omni_attenuation = 1.2
-	fl.position = Vector3(1001.0, 2.0, 8.0)
+	fl.position = Vector3(1001.4, 2.0, 10.2)
 	add_child(fl)
 	await _shot_wait(4)
 	await _shot_save("moth_match")
+	cam.fov = 74.0
 	kl.queue_free()
 	fl.queue_free()
 	for c in hid_cam:
@@ -1367,8 +1369,8 @@ func _exterior() -> void:
 	_ridge(-138.0, 380.0, 40.0, Color(0.07, 0.085, 0.135), Color(0.34, 0.38, 0.48), 0.74, 1.3)
 	_ridge(-170.0, 430.0, 58.0, Color(0.08, 0.098, 0.155), Color(0.38, 0.43, 0.55), 0.7, 4.1)
 	_ridge(-206.0, 500.0, 80.0, Color(0.095, 0.115, 0.185), Color(0.43, 0.48, 0.61), 0.68, 7.7)
-	_ridge(-252.0, 580.0, 100.0, Color(0.115, 0.138, 0.215), Color(0.0, 0.0, 0.0), 0.0, 2.2)
-	_ridge(-318.0, 720.0, 128.0, Color(0.14, 0.165, 0.255), Color(0.0, 0.0, 0.0), 0.0, 5.9)
+	_ridge(-252.0, 580.0, 100.0, Color(0.15, 0.178, 0.262), Color(0.0, 0.0, 0.0), 0.0, 2.2)
+	_ridge(-318.0, 720.0, 128.0, Color(0.2, 0.225, 0.31), Color(0.0, 0.0, 0.0), 0.0, 5.9)
 	# moon disc
 	var moon_disc := MeshInstance3D.new()
 	var sm2 := SphereMesh.new()
@@ -1398,36 +1400,84 @@ func _exterior() -> void:
 	moon.shadow_enabled = false
 	moon.visible = false
 	add_child(moon)
-	var rngs := RandomNumberGenerator.new()
-	rngs.seed = 7
-	var sm := MultiMesh.new()
-	sm.transform_format = MultiMesh.TRANSFORM_3D
-	sm.use_colors = true
-	var sbx := BoxMesh.new()
-	sbx.size = Vector3(1.0, 1.0, 1.0)
-	sm.mesh = sbx
-	sm.instance_count = 220
-	for i in range(220):
-		var az: float = rngs.randf_range(0.0, TAU)
-		var el: float = rngs.randf_range(0.1, 1.45)
-		var sdir := Vector3(cos(el) * sin(az), sin(el), -cos(el) * cos(az))
-		var sp: Vector3 = Vector3(0, 0, -100) + sdir * 150.0
-		var ssz: float = rngs.randf_range(0.45, 1.3)
-		sm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(ssz, ssz, ssz)), sp))
-		var br: float = rngs.randf_range(0.35, 1.0)
-		sm.set_instance_color(i, Color(br, br, br * 1.1))
-	var smi := MultiMeshInstance3D.new()
-	smi.multimesh = sm
-	var smat := StandardMaterial3D.new()
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smat.vertex_color_use_as_albedo = true
-	smat.emission_enabled = true
-	smat.emission = Color(0.82, 0.86, 1.0)
-	smat.emission_energy_multiplier = 2.2
-	smat.disable_fog = true
-	smi.material_override = smat
-	smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	exterior.add_child(smi)
+	var sky_sh := Shader.new()
+	sky_sh.code = """shader_type spatial;
+render_mode unshaded, cull_disabled, fog_disabled, shadows_disabled;
+uniform vec3 zenith_c : source_color = vec3(0.004, 0.008, 0.026);
+uniform vec3 mid_c : source_color = vec3(0.016, 0.03, 0.075);
+uniform vec3 hor_c : source_color = vec3(0.09, 0.125, 0.2);
+uniform vec3 glow_c : source_color = vec3(0.36, 0.38, 0.46);
+uniform vec3 moon_dir = vec3(-0.25, 0.64, -0.73);
+uniform vec3 moon_c : source_color = vec3(0.92, 0.94, 1.0);
+float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) {
+	float a = 0.5; float sm = 0.0;
+	for (int i = 0; i < 4; i++) { sm += a * vnoise(p); p = p * 2.03 + vec2(13.1, 7.7); a *= 0.5; }
+	return sm;
+}
+varying vec3 wdir;
+void vertex() {
+	wdir = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	vec3 d = normalize(wdir - vec3(0.0, 0.0, -40.0));
+	float y = d.y;
+	vec3 col = mix(hor_c, mid_c, smoothstep(0.0, 0.22, y));
+	col = mix(col, zenith_c, smoothstep(0.18, 0.72, y));
+	float hg = pow(clamp(1.0 - abs(y), 0.0, 1.0), 7.0);
+	col += glow_c * hg * 0.55 * smoothstep(-0.12, 0.1, y);
+	vec3 md = normalize(moon_dir);
+	float mdot = max(dot(d, md), 0.0);
+	col += moon_c * (pow(mdot, 90.0) * 0.9 + pow(mdot, 10.0) * 0.16 + pow(mdot, 3.0) * 0.045);
+	vec3 bw = normalize(vec3(0.55, 0.42, 0.72));
+	float band = exp(-pow(dot(d, bw) / 0.2, 2.0));
+	float mott = fbm(d.xz * 3.4 + d.y * 2.1 + 4.0);
+	col += vec3(0.05, 0.055, 0.075) * band * (0.35 + 0.65 * mott) * smoothstep(0.02, 0.3, y);
+	vec2 cuv = d.xz / (max(y, 0.0) + 0.32) * 0.62 + vec2(TIME * 0.006, TIME * 0.0025);
+	float cf = fbm(cuv) * 0.72 + fbm(cuv * 2.3 + 5.0) * 0.28;
+	float cmask = smoothstep(0.5, 0.78, cf) * smoothstep(0.015, 0.16, y);
+	vec3 ccol = mix(vec3(0.03, 0.038, 0.062), vec3(0.26, 0.29, 0.38), pow(mdot, 5.0));
+	ccol = mix(ccol, vec3(0.5, 0.52, 0.58), pow(mdot, 40.0) * 0.6);
+	col = mix(col, ccol, cmask * 0.82);
+	if (y > 0.02) {
+		vec2 sp = vec2(atan(d.x, -d.z) * 73.3, asin(clamp(d.y, -1.0, 1.0)) * 230.0);
+		vec2 ci = floor(sp);
+		for (int ox = -1; ox <= 1; ox++) {
+			for (int oy = -1; oy <= 1; oy++) {
+				vec2 cc = ci + vec2(float(ox), float(oy));
+				float h1 = h21(cc);
+				if (h1 > 0.935) {
+					vec2 off = vec2(h21(cc + 17.3), h21(cc + 41.9));
+					float dist = length(sp - (cc + off));
+					float br = pow((h1 - 0.935) / 0.065, 2.2);
+					float tw = 0.72 + 0.28 * sin(TIME * (1.5 + h1 * 3.0) + h1 * 40.0);
+					float st = smoothstep(0.16, 0.0, dist) * (0.25 + br * 1.35) * tw;
+					col += vec3(0.88, 0.9, 1.0) * st * (1.0 - cmask * 0.8) * smoothstep(0.02, 0.14, y);
+				}
+			}
+		}
+	}
+	ALBEDO = col;
+}
+"""
+	var skm := ShaderMaterial.new()
+	skm.shader = sky_sh
+	var dome := MeshInstance3D.new()
+	var dsm := SphereMesh.new()
+	dsm.radius = 640.0
+	dsm.height = 1280.0
+	dsm.radial_segments = 32
+	dsm.rings = 16
+	dome.mesh = dsm
+	dome.material_override = skm
+	dome.position = Vector3(0.0, 0.0, -40.0)
+	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	exterior.add_child(dome)
 
 func _player() -> void:
 	player = CharacterBody3D.new()
@@ -1782,30 +1832,86 @@ func _mk_touch_btn(txt: String, al: float, at: float, ar: float, ab: float, ol: 
 	hud.add_child(b)
 	return b
 
+func _mk_round_sb(bg: Color, br: Color, radius: int, bw: int = 1) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = br
+	sb.set_border_width_all(bw)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = 0
+	sb.content_margin_right = 0
+	sb.content_margin_top = 0
+	sb.content_margin_bottom = 0
+	return sb
+
+func _mk_icon_btn(ic: String, al: float, at: float, ar: float, ab: float, ol: float, ot: float, or_: float, ob: float, isz: int = 44) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.anchor_left = al
+	b.anchor_top = at
+	b.anchor_right = ar
+	b.anchor_bottom = ab
+	b.offset_left = ol
+	b.offset_top = ot
+	b.offset_right = or_
+	b.offset_bottom = ob
+	b.add_theme_stylebox_override("normal", _mk_round_sb(Color(0.055, 0.065, 0.095, 0.58), Color(1, 1, 1, 0.16), 18))
+	b.add_theme_stylebox_override("hover", _mk_round_sb(Color(0.08, 0.095, 0.135, 0.68), Color(1, 1, 1, 0.24), 18))
+	b.add_theme_stylebox_override("pressed", _mk_round_sb(Color(0.16, 0.19, 0.26, 0.8), Color(0.85, 0.9, 1.0, 0.4), 18))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_constant_override("icon_max_width", isz)
+	var ip := "res://assets/ui/" + ic + ".png"
+	if ResourceLoader.exists(ip):
+		b.icon = load(ip) as Texture2D
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.add_theme_color_override("icon_normal_color", Color(0.93, 0.94, 0.98, 0.92))
+		b.add_theme_color_override("icon_pressed_color", Color(1.0, 0.88, 0.55, 1.0))
+		b.add_theme_color_override("icon_hover_color", Color(1, 1, 1, 1))
+	b.modulate = Color(1, 1, 1, 0.94)
+	hud.add_child(b)
+	return b
+
 func _ui() -> void:
 	hud = CanvasLayer.new()
 	hud.layer = 5
 	add_child(hud)
-	var hp_bg := ColorRect.new()
-	hp_bg.color = Color(0.05, 0.05, 0.08, 0.75)
-	hp_bg.position = Vector2(18, 18)
-	hp_bg.size = Vector2(228, 20)
+	var heart_ic := TextureRect.new()
+	heart_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	heart_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	if ResourceLoader.exists("res://assets/ui/ic_heart.png"):
+		heart_ic.texture = load("res://assets/ui/ic_heart.png") as Texture2D
+	heart_ic.position = Vector2(20, 16)
+	heart_ic.size = Vector2(24, 24)
+	hud.add_child(heart_ic)
+	var hp_bg := Panel.new()
+	hp_bg.position = Vector2(54, 16)
+	hp_bg.size = Vector2(236, 22)
+	hp_bg.add_theme_stylebox_override("panel", _mk_round_sb(Color(0.035, 0.04, 0.06, 0.62), Color(1, 1, 1, 0.14), 11))
 	hud.add_child(hp_bg)
-	hp_fill = ColorRect.new()
-	hp_fill.color = Color(0.82, 0.16, 0.2, 1.0)
-	hp_fill.position = Vector2(21, 21)
-	hp_fill.size = Vector2(222, 14)
-	hud.add_child(hp_fill)
-	var st_bg := ColorRect.new()
-	st_bg.color = Color(0.05, 0.05, 0.08, 0.75)
-	st_bg.position = Vector2(18, 44)
-	st_bg.size = Vector2(228, 12)
+	hp_fill = Panel.new()
+	hp_fill.position = Vector2(3, 3)
+	hp_fill.size = Vector2(230, 16)
+	hp_fill.add_theme_stylebox_override("panel", _mk_round_sb(Color(0.84, 0.2, 0.24, 1.0), Color(0, 0, 0, 0), 8, 0))
+	hp_bg.add_child(hp_fill)
+	var st_ic := TextureRect.new()
+	st_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	st_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	if ResourceLoader.exists("res://assets/ui/ic_bolt.png"):
+		st_ic.texture = load("res://assets/ui/ic_bolt.png") as Texture2D
+	st_ic.position = Vector2(22, 44)
+	st_ic.size = Vector2(20, 20)
+	hud.add_child(st_ic)
+	var st_bg := Panel.new()
+	st_bg.position = Vector2(54, 45)
+	st_bg.size = Vector2(200, 14)
+	st_bg.add_theme_stylebox_override("panel", _mk_round_sb(Color(0.035, 0.04, 0.06, 0.62), Color(1, 1, 1, 0.12), 7))
 	hud.add_child(st_bg)
-	st_fill = ColorRect.new()
-	st_fill.color = Color(0.95, 0.78, 0.35, 1.0)
-	st_fill.position = Vector2(21, 47)
-	st_fill.size = Vector2(222, 6)
-	hud.add_child(st_fill)
+	st_fill = Panel.new()
+	st_fill.position = Vector2(3, 3)
+	st_fill.size = Vector2(194, 8)
+	st_fill.add_theme_stylebox_override("panel", _mk_round_sb(Color(0.96, 0.8, 0.38, 1.0), Color(0, 0, 0, 0), 4, 0))
+	st_bg.add_child(st_fill)
 	obj_label = Label.new()
 	obj_label.text = ""
 	obj_label.anchor_left = 1.0
@@ -1868,20 +1974,18 @@ func _ui() -> void:
 	joy_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	joy_knob.visible = false
 	hud.add_child(joy_knob)
-	var pause_btn := _mk_touch_btn("II", 1.0, 0.0, 1.0, 0.0, -96.0, 18.0, -20.0, 94.0)
+	var pause_btn := _mk_icon_btn("ic_pause", 1.0, 0.0, 1.0, 0.0, -82.0, 16.0, -22.0, 76.0, 30)
 	pause_btn.pressed.connect(_toggle_pause)
-	var use_btn := _mk_touch_btn("USE", 1.0, 1.0, 1.0, 1.0, -168.0, -168.0, -28.0, -28.0)
-	use_btn.add_theme_font_size_override("font_size", 26)
+	var use_btn := _mk_icon_btn("ic_hand", 1.0, 1.0, 1.0, 1.0, -136.0, -136.0, -24.0, -24.0, 56)
 	use_btn.button_down.connect(_use_down)
 	use_btn.button_up.connect(_use_up)
 	use_btn.mouse_filter = Control.MOUSE_FILTER_STOP
-	var light_btn := _mk_touch_btn("LIGHT", 1.0, 1.0, 1.0, 1.0, -292.0, -138.0, -180.0, -56.0)
+	var light_btn := _mk_icon_btn("ic_torch", 1.0, 1.0, 1.0, 1.0, -136.0, -244.0, -40.0, -148.0, 52)
 	light_btn.pressed.connect(_toggle_torch)
-	var run_btn2 := _mk_touch_btn("RUN", 1.0, 1.0, 1.0, 1.0, -168.0, -292.0, -56.0, -180.0)
+	var run_btn2 := _mk_icon_btn("ic_run", 1.0, 1.0, 1.0, 1.0, -244.0, -136.0, -148.0, -40.0, 52)
 	run_btn = run_btn2
 	run_btn.pressed.connect(_toggle_run)
-	crouch_btn = _mk_touch_btn("CROUCH", 0.0, 1.0, 0.0, 1.0, 24.0, -150.0, 148.0, -74.0)
-	crouch_btn.add_theme_font_size_override("font_size", 18)
+	crouch_btn = _mk_icon_btn("ic_crouch", 0.0, 1.0, 0.0, 1.0, 22.0, -120.0, 118.0, -24.0, 52)
 	crouch_btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	crouch_btn.pressed.connect(_toggle_crouch)
 	pause_layer = CanvasLayer.new()
@@ -2297,8 +2401,9 @@ func _start_game() -> void:
 	if moon != null:
 		moon.visible = true
 	if world_env != null:
-		world_env.fog_density = 0.009
-		world_env.background_color = Color(0.025, 0.03, 0.06)
+		world_env.fog_density = 0.011
+		world_env.fog_light_color = Color(0.07, 0.09, 0.14)
+		world_env.background_color = Color(0.01, 0.016, 0.04)
 	if moth != null:
 		moth.visible = false
 	player.position = EX_START
@@ -2351,7 +2456,7 @@ func _enter_chapter(i: int) -> void:
 	hiding = false
 	crouching = false
 	if crouch_btn != null:
-		crouch_btn.text = "CROUCH"
+		crouch_btn.modulate = Color(1, 1, 1, 0.94)
 	use_held = false
 	power = i > 1
 	has_lantern = i > 2
@@ -2391,14 +2496,14 @@ func _enter_chapter(i: int) -> void:
 func _toggle_run() -> void:
 	sprint_tog = not sprint_tog
 	if run_btn != null:
-		run_btn.text = "WALK" if sprint_tog else "RUN"
+		run_btn.modulate = Color(1.0, 0.86, 0.52, 1.0) if sprint_tog else Color(1, 1, 1, 0.94)
 
 func _toggle_crouch() -> void:
 	if state != "playing" and state != "intro":
 		return
 	crouching = not crouching
 	if crouch_btn != null:
-		crouch_btn.text = "STAND" if crouching else "CROUCH"
+		crouch_btn.modulate = Color(0.62, 0.86, 1.0, 1.0) if crouching else Color(1, 1, 1, 0.94)
 
 func _toggle_torch() -> void:
 	if battery > 0.0 and (state == "playing" or state == "intro"):
@@ -2797,8 +2902,8 @@ func _process(delta: float) -> void:
 			torch_on = false
 			torch.visible = false
 			_say("The torch has died.")
-	st_fill.size.x = 222.0 * stamina / 100.0
-	hp_fill.size.x = 222.0 * hp / 100.0
+	st_fill.size.x = 194.0 * clampf(stamina / 100.0, 0.0, 1.0)
+	hp_fill.size.x = 230.0 * clampf(hp / 100.0, 0.0, 1.0)
 	if hurt_t > 0.0:
 		hurt_t -= delta
 	red.color.a = clampf(hurt_t * 1.6, 0.0, 0.55)
