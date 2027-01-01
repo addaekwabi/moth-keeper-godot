@@ -1,14 +1,34 @@
 extends Node
 
 var done := false
+var props_done := false
 var inst: Node3D
 var base_pos := Vector3.ZERO
 var bob_t := 0.0
 var last_hp := 100.0
 var flinch := 0.0
+var chase: AudioStreamPlayer
+var vk: AudioStreamPlayer
+var ve: AudioStreamPlayer
+var key_prev := false
+var end_played := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	chase = _mk("res://assets/aud/extra_ch.mp3", -16.0, true)
+	vk = _mk("res://assets/aud/voice_k.mp3", -3.0, false)
+	ve = _mk("res://assets/aud/voice_e.mp3", -3.0, false)
+
+func _mk(path: String, db: float, loop: bool) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	if ResourceLoader.exists(path):
+		var st: AudioStream = load(path)
+		if st is AudioStreamMP3:
+			(st as AudioStreamMP3).loop = loop
+		p.stream = st
+	p.volume_db = db
+	add_child(p)
+	return p
 
 func _process(delta: float) -> void:
 	var cur := get_tree().current_scene
@@ -16,11 +36,34 @@ func _process(delta: float) -> void:
 		return
 	if not ("state" in cur and "cam" in cur):
 		return
-	if str(cur.state) != "playing":
+	var st := str(cur.state)
+	if st == "won" and not end_played:
+		end_played = true
+		if ve.stream != null:
+			ve.play()
+	if st != "playing":
 		return
 	if not done:
 		done = true
 		_spawn(cur)
+	if not props_done:
+		props_done = true
+		_spawn_props(cur)
+	# chase music
+	if "mstate" in cur:
+		if str(cur.mstate) == "chase":
+			if chase.stream != null and not chase.playing:
+				chase.volume_db = -14.0
+				chase.play()
+		elif chase.playing:
+			chase.stop()
+	# key voice
+	if "has_key" in cur:
+		var hk: bool = bool(cur.has_key)
+		if hk and not key_prev:
+			if vk.stream != null:
+				vk.play()
+		key_prev = hk
 	if inst == null or not is_instance_valid(inst):
 		return
 	var cam = cur.cam
@@ -44,6 +87,45 @@ func _process(delta: float) -> void:
 	var kick := Vector3(0.0, 0.06 * flinch, 0.05 * flinch)
 	(inst as Node3D).position = base_pos + sway + kick
 	(inst as Node3D).rotation.z = sin(t * 1.1) * 0.01 + flinch * 0.1
+
+func _spawn_props(cur: Node) -> void:
+	var defs := [
+		["table", Vector3(3.6, 0.0, 6.5), 1.7],
+		["chair", Vector3(2.2, 0.0, 6.4), 1.0],
+		["chair", Vector3(5.0, 0.0, 6.6), 1.0],
+		["rugSquare", Vector3(3.6, 0.02, 6.5), 2.8],
+		["loungeSofa", Vector3(-3.0, 0.0, 1.0), 2.2],
+		["lampRoundFloor", Vector3(-11.5, 0.0, 11.5), 1.7],
+		["lampRoundFloor", Vector3(11.5, 0.0, -11.0), 1.7],
+		["pottedPlant", Vector3(-12.5, 0.0, 1.0), 1.2],
+		["pottedPlant", Vector3(12.4, 0.0, 12.4), 1.2],
+		["coatRackStanding", Vector3(1.6, 0.0, 12.6), 1.8],
+		["bookcaseClosedWide", Vector3(-3.5, 0.0, 12.6), 1.9],
+		["sideTable", Vector3(9.0, 0.0, 9.5), 0.9],
+		["tableRound", Vector3(-9.5, 0.0, -2.5), 1.3],
+		["chairRounded", Vector3(-8.2, 0.0, -2.5), 0.95],
+		["stoolBar", Vector3(4.2, 0.0, 6.5), 0.8]
+	]
+	for d in defs:
+		var p: String = "res://Models/Kenney/models/" + str(d[0]) + ".glb"
+		if not ResourceLoader.exists(p):
+			continue
+		var ps = load(p)
+		if ps == null:
+			continue
+		var n = ps.instantiate()
+		if not (n is Node3D):
+			continue
+		cur.add_child(n)
+		var box := _aabb(n, Transform3D.IDENTITY)
+		var md: float = max(box.size.x, max(box.size.y, box.size.z))
+		if md < 0.0001:
+			md = 1.0
+		var s: float = float(d[2]) / md
+		(n as Node3D).scale = Vector3(s, s, s)
+		var c: Vector3 = box.get_center() * s
+		var pos: Vector3 = d[1]
+		(n as Node3D).position = Vector3(pos.x - c.x, pos.y - box.position.y * s, pos.z - c.z)
 
 func _aabb(n: Node, xf: Transform3D) -> AABB:
 	var t := xf
