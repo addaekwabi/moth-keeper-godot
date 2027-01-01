@@ -25,7 +25,7 @@
 -	_qo(pose, mbase, mb, "LeftUpperArm", Vector3(0, 0, 1), -1.05)
 -	_qo(pose, mbase, mb, "RightUpperArm", Vector3(0, 0, 1), 1.05)
 -	_qo(pose, mbase, mb, "LeftLowerArm", Vector3(0, 1, 0), 0.35)
--	_qo(pose, mbase, mb, "RightLowerArm", Vector3(0, 1, 0), 0.35)
+-	_qo(pose, mbase, mb, "RightLowerArm", Vector3(0, 1, 0), -0.35)
  	if atk > 0.001:
  		var k: float = clampf(atk, 0.0, 1.0)
 -		_qo(pose, mbase, mb, "LeftUpperArm", Vector3(1, 0, 0), -1.2 * k)
