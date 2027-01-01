@@ -629,11 +629,11 @@ func _spawn(cur: Node) -> void:
 	base_pos = inst.position
 	_hide_shadows(inst)
 	var warm := StandardMaterial3D.new()
-	warm.albedo_color = Color(0.6, 0.53, 0.48)
+	warm.albedo_color = Color(0.86, 0.76, 0.66)
 	warm.roughness = 0.8
 	warm.emission_enabled = true
 	warm.emission = Color(0.34, 0.28, 0.24)
-	warm.emission_energy_multiplier = 0.12
+	warm.emission_energy_multiplier = 0.22
 	var tex_found: Texture2D = null
 	for c in inst.find_children("*", "MeshInstance3D", true, false):
 		var mi := c as MeshInstance3D
@@ -648,4 +648,4 @@ func _spawn(cur: Node) -> void:
 		mi.material_override = warm
 	if tex_found != null:
 		warm.albedo_texture = tex_found
-		warm.albedo_color = Color(0.66, 0.6, 0.56)
+		warm.albedo_color = Color(0.92, 0.84, 0.76)

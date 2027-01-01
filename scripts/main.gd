@@ -911,7 +911,7 @@ func _player() -> void:
 	cam.current = true
 	player.add_child(cam)
 	torch = SpotLight3D.new()
-	torch.position = Vector3(0.17, -0.27, -0.52)
+	torch.position = Vector3(0.12, -0.16, -0.47)
 	torch.light_color = Color(1.0, 0.94, 0.82)
 	torch.light_energy = 1.9
 	torch.spot_range = 22.0
@@ -943,7 +943,7 @@ func _hand_torch() -> void:
 	var basis := Basis.from_euler(Vector3(deg_to_rad(90.0), 0.0, 0.0)).scaled(Vector3(s, s, s))
 	nn.transform = Transform3D(basis, Vector3.ZERO)
 	var c: Vector3 = box.get_center() * s
-	var target := Vector3(0.17, -0.27, -0.42)
+	var target := Vector3(0.12, -0.155, -0.37)
 	nn.position = target - basis * c
 	for mc in n.find_children("*", "MeshInstance3D", true, false):
 		(mc as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
