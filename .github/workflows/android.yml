@@ -17,12 +17,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply pending source patch
         run: |
-          curl -fsSL -o patch31.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch31.zip" && unzip -o -q patch31.zip scripts.patch || true
+          curl -fsSL -o patch32.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch32.zip" && unzip -o -q patch32.zip scripts.patch || true
           if [ -f scripts.patch ]; then
             patch -p1 --forward < scripts.patch || true
             rm -f scripts.patch
             sha256sum scripts/main.gd scripts/arms.gd
-            echo "fe3991ee6a5d56a13e141ef0be2100ebdcd020664686afcb175c5c12ff29eb92  scripts/main.gd" | sha256sum -c -
+            echo "f1f1574b693c014d7516db0b6205bca8c34b93a35a71abaf814b210373dfa239  scripts/main.gd" | sha256sum -c -
             echo "8e010cd64d6683d3a327053243414d4c3129f3e752907d40f58e7d895d4a9f00  scripts/arms.gd" | sha256sum -c -
             git add -A
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Apply source patch [skip ci]" || true
