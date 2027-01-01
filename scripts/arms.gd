@@ -23,6 +23,8 @@ var mskel: Skeleton3D
 var mobj: Node3D
 var moth_static: MeshInstance3D
 var moth_mscale := 1.0
+var moth_meshes := {}
+var moth_pose_cur := ""
 var mbase := {}
 var mb := {}
 var manim: AnimationPlayer
@@ -386,7 +388,11 @@ func _upgrade_moth(cur: Node) -> void:
 		mobj.add_child(st)
 		src_mi.visible = false
 		moth_static = st
-		print("MK_MOTH_STATIC on")
+		_build_moth_poses(src_mi)
+		if moth_meshes.has("idle"):
+			st.mesh = moth_meshes["idle"]
+			moth_pose_cur = "idle"
+		print("MK_MOTH_STATIC on poses=" + str(moth_meshes.keys()))
 	mskel = _find_skel(mobj)
 	glow = OmniLight3D.new()
 	glow.light_color = Color(0.72, 0.62, 1.0)
@@ -413,6 +419,93 @@ func _upgrade_moth(cur: Node) -> void:
 	for mc2 in mobj.find_children("*", "MeshInstance3D", true, false):
 		print("MK_MOTH_DBG mi=" + str((mc2 as Node).name) + " " + str((mc2 as MeshInstance3D).transform) + " skelpath=" + str((mc2 as MeshInstance3D).skeleton))
 
+func _build_moth_poses(src: MeshInstance3D) -> void:
+	# Runtime-only pose of his untouched GLB mesh: rotate arm-rod vertices down about the
+	# shoulder Z axis (blended by distance to the arm line, wings excluded), then reach forward.
+	# The file on disk is never changed.
+	var m: Mesh = src.mesh
+	if m == null or not (m is ArrayMesh):
+		return
+	var am_src := m as ArrayMesh
+	if am_src.get_surface_count() < 1:
+		return
+	var base = am_src.surface_get_arrays(0)
+	var V: PackedVector3Array = base[Mesh.ARRAY_VERTEX]
+	var N: PackedVector3Array = base[Mesh.ARRAY_NORMAL]
+	var cnt: int = V.size()
+	var wts := PackedFloat32Array()
+	wts.resize(cnt)
+	var sv := Vector3(0.136, 0.693, 0.054)
+	var ev := Vector3(0.44, 0.67, 0.075)
+	var dvec := ev - sv
+	var L: float = dvec.length()
+	var dn := dvec / L
+	for i in range(cnt):
+		var p: Vector3 = V[i]
+		var q := Vector3(absf(p.x), p.y, p.z)
+		var proj: float = clampf((q - sv).dot(dn) / L, 0.0, 1.0)
+		var closest: Vector3 = sv + dn * (proj * L)
+		var w: float = clampf((0.062 - q.distance_to(closest)) / 0.03, 0.0, 1.0)
+		w *= clampf((q.y - 0.60) / 0.04, 0.0, 1.0)
+		if q.z <= 0.015:
+			w = 0.0
+		wts[i] = w
+	var om = src.get_active_material(0)
+	for pose_def in [["idle", 0.95, 0.10], ["reach", 0.62, 0.95]]:
+		var nm: String = pose_def[0]
+		var down: float = pose_def[1]
+		var fwd: float = pose_def[2]
+		var V2 := V.duplicate()
+		var N2 := N.duplicate()
+		for i in range(cnt):
+			var w: float = wts[i]
+			if w <= 0.001:
+				continue
+			var p: Vector3 = V[i]
+			var sx: float = signf(p.x)
+			if sx == 0.0:
+				continue
+			var piv := Vector3(0.136 * sx, 0.693, 0.054)
+			var a: float = -sx * w * down
+			var ca: float = cos(a)
+			var sa: float = sin(a)
+			var rel: Vector3 = p - piv
+			var x1: float = piv.x + ca * rel.x - sa * rel.y
+			var y1: float = piv.y + sa * rel.x + ca * rel.y
+			var z1: float = piv.z + rel.z
+			var b: float = -w * fwd
+			var cb: float = cos(b)
+			var sb: float = sin(b)
+			var y2: float = y1
+			var z2: float = z1
+			if fwd != 0.0:
+				var ry: float = y1 - piv.y
+				var rz: float = z1 - piv.z
+				y2 = piv.y + cb * ry - sb * rz
+				z2 = piv.z + sb * ry + cb * rz
+			V2[i] = Vector3(x1, y2, z2)
+			if i < N.size():
+				var nn: Vector3 = N[i]
+				if nn.length() > 0.001:
+					var nx1: float = ca * nn.x - sa * nn.y
+					var ny1: float = sa * nn.x + ca * nn.y
+					var nz1: float = nn.z
+					if fwd != 0.0:
+						var ny2: float = cb * ny1 - sb * nz1
+						var nz2: float = sb * ny1 + cb * nz1
+						N2[i] = Vector3(nx1, ny2, nz2)
+					else:
+						N2[i] = Vector3(nx1, ny1, nz1)
+		var arrs = base.duplicate()
+		arrs[Mesh.ARRAY_VERTEX] = V2
+		if N.size() == cnt:
+			arrs[Mesh.ARRAY_NORMAL] = N2
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrs)
+		if om != null:
+			am.surface_set_material(0, om)
+		moth_meshes[nm] = am
+
 func _anim_moth(cur: Node, delta: float) -> void:
 	if mobj == null or not is_instance_valid(mobj):
 		return
@@ -436,6 +529,10 @@ func _anim_moth(cur: Node, delta: float) -> void:
 	if moth_hit > 0.001:
 		lean -= 0.26 * moth_hit
 		moth_hit = maxf(0.0, moth_hit - delta * 2.6)
+	var want_pose: String = "reach" if (mode == 2 or moth_hit > 0.05) else "idle"
+	if want_pose != moth_pose_cur and moth_meshes.has(want_pose) and moth_static != null and is_instance_valid(moth_static):
+		moth_static.mesh = moth_meshes[want_pose]
+		moth_pose_cur = want_pose
 	if moth_static != null and is_instance_valid(moth_static):
 		moth_static.rotation = Vector3(lean, 0.0, sway)
 		moth_static.position.y = bob
