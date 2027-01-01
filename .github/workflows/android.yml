@@ -17,12 +17,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply pending source patch
         run: |
-          curl -fsSL -o patch36.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch36.zip" && unzip -o -q patch36.zip scripts.patch || true
+          curl -fsSL -o patch37.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch37.zip" && unzip -o -q patch37.zip scripts.patch || true
           if [ -f scripts.patch ]; then
             patch -p1 --forward < scripts.patch || true
             rm -f scripts.patch
             sha256sum scripts/main.gd scripts/arms.gd
-            echo "4738a7ca0709c2bfbdb8f918be026cbaff09bb9696162ef4bc1ab12a594e9d9a  scripts/main.gd" | sha256sum -c -
+            echo "a42e653d627d565f91db37f9fd6dedd5845384c19a16706dda56856713ab6882  scripts/main.gd" | sha256sum -c -
             echo "abc292bd5de83fbe32c9fb82bb013b9d8a9bf6507e5247745c99cc578ec68767  scripts/arms.gd" | sha256sum -c -
             git add -A
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Apply source patch [skip ci]" || true
@@ -40,6 +40,8 @@ jobs:
           unzip -o -q mothsharp.zip
           curl -fsSL -o hudicons.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/hudicons.zip"
           unzip -o -q hudicons.zip
+          curl -fsSL -o hudflare.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/hudflare.zip"
+          unzip -o -q hudflare.zip
           curl -fsSL -o bite.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/bite.zip"
           unzip -o -q bite.zip
           curl -fsSL -o arms.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/arms.zip"
