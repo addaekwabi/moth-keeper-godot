@@ -1036,7 +1036,7 @@ func _build_attic(ox: float) -> void:
 	mdl("bedDouble", Vector3(ox + 6, 0, -4.5), 2.2)
 	mdl("cardboardBoxClosed", Vector3(ox - 7.5, 0, -1.5), 0.9)
 	mdl("coatRackStanding", Vector3(ox + 7.6, 0, -1), 1.8)
-	mdl("tableCoffee", Vector3(ox, 0, 2.5), 1.3)
+	mdl("tableCoffee", Vector3(ox + 2.6, 0, 2.5), 1.3)
 	var lm := emit_mat(Color(0.9, 0.62, 0.32), Color(1.0, 0.62, 0.26), 1.15, 0.4)
 	var ln := Node3D.new()
 	ln.position = Vector3(ox + 2.6, 1.15, 2.5)
