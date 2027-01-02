@@ -341,8 +341,8 @@ func _shot_run() -> void:
 		moth.position = Vector3(0.2, 1.95, 2.0)
 	await _shot_wait(16)
 	await _shot_save("library")
-	player.position = Vector3(-7.8, 0.3, -7.0)
-	yaw = atan2(1.2, 2.05)
+	player.position = Vector3(-3.4, 0.3, -4.6)
+	yaw = atan2(2.38, -3.2)
 	pitch = -0.36
 	player.rotation.y = yaw
 	cam.fov = 46.0
@@ -1250,13 +1250,12 @@ func _build_library(ox: float) -> void:
 	var wall_m := mat(Color(0.6, 0.56, 0.47), 0.95)
 	var wood := mat(Color(0.26, 0.17, 0.1), 0.8, "wood_c.jpg", Vector3(2, 2, 2), "wood_n.jpg")
 	var trim := mat(Color(0.3, 0.22, 0.14), 0.8, "wood_c.jpg", Vector3(1, 1, 1), "wood_n.jpg")
-	# entrance foyer wall at z=-6 with a 3 m cased opening
-	solid(Vector3(11.6, 4.1, 0.36), Vector3(ox - 8.2, 2.05, -6.0), wall_m)
+	# entrance foyer: open arch on the west, walled gallery on the east
 	solid(Vector3(11.6, 4.1, 0.36), Vector3(ox + 8.2, 2.05, -6.0), wall_m)
-	solid(Vector3(4.8, 0.85, 0.36), Vector3(ox, 3.675, -6.0), wall_m)
-	prop(Vector3(0.24, 3.4, 0.5), Vector3(ox - 2.4, 1.7, -6.0), trim)
+	solid(Vector3(11.6, 0.85, 0.36), Vector3(ox + 8.2, 3.675, -6.0), wall_m)
+	solid(Vector3(1.2, 4.1, 0.36), Vector3(ox - 13.4, 2.05, -6.0), wall_m)
 	prop(Vector3(0.24, 3.4, 0.5), Vector3(ox + 2.4, 1.7, -6.0), trim)
-	prop(Vector3(5.04, 0.26, 0.52), Vector3(ox, 3.3, -6.0), trim)
+	prop(Vector3(11.8, 0.26, 0.52), Vector3(ox + 8.2, 3.3, -6.0), trim)
 	# west reading room wall x=-6.5 with a doorway at z=5
 	solid(Vector3(0.36, 4.1, 9.8), Vector3(ox - 6.5, 2.05, -1.1), wall_m)
 	solid(Vector3(0.36, 4.1, 7.7), Vector3(ox - 6.5, 2.05, 10.15), wall_m)
@@ -1290,7 +1289,7 @@ func _build_library(ox: float) -> void:
 	_wardrobe(0, Vector3(ox - 11.9, 0, -8.0), 90.0)
 	var km := emit_mat(Color(0.95, 0.8, 0.3), Color(1.0, 0.8, 0.25), 1.5, 0.3)
 	var kn := Node3D.new()
-	kn.position = Vector3(ox - 9.2, 1.02, -9.2)
+	kn.position = Vector3(ox - 5.78, 1.02, -1.4)
 	add_child(kn)
 	prop(Vector3(0.22, 0.03, 0.05), Vector3(0, 0.03, 0), km, kn)
 	prop(Vector3(0.07, 0.03, 0.07), Vector3(0.14, 0.03, 0), km, kn)
@@ -1304,10 +1303,9 @@ func _build_cellar(ox: float) -> void:
 	for px in [-4.0, 4.0]:
 		for pz in [-4.0, 4.0]:
 			solid(Vector3(1.3, 3.6, 1.3), Vector3(ox + px, 1.8, pz), pillar_m)
-	for sxw in [-4.0, 4.0]:
-		solid(Vector3(0.36, 3.4, 13.8), Vector3(ox + sxw, 1.7, -3.1), pillar_m)
-		solid(Vector3(0.36, 3.4, 3.6), Vector3(ox + sxw, 1.7, 8.2), pillar_m)
-		solid(Vector3(0.36, 0.8, 2.8), Vector3(ox + sxw, 3.0, 5.5), pillar_m)
+	solid(Vector3(0.36, 3.4, 13.8), Vector3(ox + 4.0, 1.7, -3.1), pillar_m)
+	solid(Vector3(0.36, 3.4, 3.6), Vector3(ox + 4.0, 1.7, 8.2), pillar_m)
+	solid(Vector3(0.36, 0.8, 2.8), Vector3(ox + 4.0, 3.0, 5.5), pillar_m)
 	lamp(1, Vector3(ox - 5.5, 2.9, 5.5), Color(1.0, 0.62, 0.35), 1.3, 9.0)
 	lamp(1, Vector3(ox + 5.5, 2.9, -5.5), Color(1.0, 0.62, 0.35), 1.3, 9.0)
 	_wardrobe(1, Vector3(ox - 8.5, 0, 7.0), 90.0)
