@@ -87,6 +87,11 @@ var lost_t := 0.0
 var search_t := 0.0
 var flee_t := 0.0
 var hit_cd := 0.0
+var ai_lunge_t := 0.0
+var ai_lunge_cd := 0.0
+var ai_withdraw_t := 0.0
+var ai_stalk_t := 0.0
+var ai_round := 0
 var hurt_t := 0.0
 var msg_t := 0.0
 var flare_have := false
@@ -642,15 +647,16 @@ func _shot_run() -> void:
 	await _shot_wait(3)
 	await _shot_save("controls")
 	_close_controls()
+	_toggle_pause()
+	await _shot_wait(5)
 	pad_force = true
 	_apply_input_mode()
-	await _shot_wait(4)
+	await _shot_wait(5)
 	await _shot_save("hints_gamepad")
 	pad_force = false
 	_apply_input_mode()
-	await _shot_wait(4)
+	await _shot_wait(5)
 	await _shot_save("hints_touch")
-	_toggle_pause()
 	state = "playing"
 	player.position = Vector3(240.0, 0.3, -1.0)
 	yaw = 0.0
@@ -2930,7 +2936,7 @@ func _build_controls_ui() -> void:
 	ghead.add_theme_color_override("font_color", Color(0.9, 0.68, 0.38))
 	cbox.add_child(ghead)
 	var gbody := Label.new()
-	gbody.text = "Left stick  Move        Right stick  Look\nⒶ  Use / Open / Take / Hide        Ⓧ  Torch\nⒷ  Crouch        Ⓨ  Run        START  Pause"
+	gbody.text = "Left stick  Move        Right stick  Look\nA  Use / Open / Take / Hide        X  Torch\nB  Crouch        Y  Run        START  Pause"
 	gbody.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	gbody.add_theme_font_size_override("font_size", 26)
 	gbody.add_theme_color_override("font_color", Color(0.9, 0.86, 0.76))
@@ -3103,13 +3109,13 @@ func _apply_input_mode() -> void:
 				(b as Button).visible = not pad_connected
 	if hint_label != null:
 		if pad_connected:
-			hint_label.text = "Ⓐ Use    Ⓧ Torch    Ⓑ Crouch    Ⓨ Run    START Pause"
+			hint_label.text = "A  Use   ·   X  Torch   ·   B  Crouch   ·   Y  Run   ·   START  Pause"
 		else:
 			hint_label.text = "Left stick move · Right side look · Buttons below"
 
 func _act(what: String) -> String:
 	if pad_connected:
-		return "Press Ⓐ to " + what
+		return "Press A to " + what
 	return "Tap USE to " + what
 
 func _show_controls() -> void:
@@ -3282,6 +3288,11 @@ func _enter_chapter(i: int) -> void:
 	reveal_t = 4.5
 	moth.look_at(Vector3(ox, 1.7, d * 0.5 - 0.5), Vector3.UP)
 	mstate = "patrol"
+	ai_lunge_t = 0.0
+	ai_lunge_cd = 0.0
+	ai_withdraw_t = 0.0
+	ai_stalk_t = 0.0
+	ai_round = 0
 	wpi = 0
 	waypoints = room_wps[i]
 	spots = room_spots[i]
@@ -3337,6 +3348,8 @@ func _toggle_pause() -> void:
 	if state == "playing":
 		state = "paused"
 		pause_layer.get_meta("dim").visible = true
+		if sub_label != null:
+			sub_label.visible = false
 		if not OS.has_feature("mobile"):
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		if pres_btn != null:
@@ -3344,6 +3357,8 @@ func _toggle_pause() -> void:
 	elif state == "paused":
 		state = "playing"
 		pause_layer.get_meta("dim").visible = false
+		if sub_label != null:
+			sub_label.visible = not hiding
 		get_viewport().gui_release_focus()
 		if not OS.has_feature("mobile"):
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -4207,7 +4222,7 @@ func _process(delta: float) -> void:
 		elif not obj_done and o == "lantern" and room_nodes[2].has("node") and _near(room_nodes[2].get("node").position, 2.2):
 			p = _act("take the lantern")
 		elif not obj_done and o == "phone" and room_nodes[3].has("node") and _near(room_nodes[3].get("node").position, 2.6):
-			p = ("Hold Ⓐ to call for help" if pad_connected else "Hold USE to call for help")
+			p = ("Hold A to call for help" if pad_connected else "Hold USE to call for help")
 		elif not obj_done and o == "window" and room_nodes[4].has("node") and _near(room_nodes[4].get("node").position, 2.4):
 			p = _act("climb out")
 		elif obj_done and chapter < 4 and _near(room_doors[chapter].position, 2.4):
@@ -4298,99 +4313,190 @@ func _alt_tick() -> void:
 			alt_cur = want
 			alt_anim.play(want)
 
+func _ai_route_to(tgt: Vector3, speed: float, delta: float) -> void:
+	var here: Vector3 = moth.position
+	var dir: Vector3 = tgt - here
+	dir.y = 0.0
+	if dir.length() < 0.05:
+		return
+	var eye_a := Vector3(here.x, 1.5, here.z)
+	var eye_b := Vector3(tgt.x, 1.5, tgt.z)
+	if _los(eye_a, eye_b):
+		moth.position += dir.normalized() * speed * delta
+		return
+	var best: int = -1
+	var best_score := 1e9
+	for i in waypoints.size():
+		var wp: Vector3 = waypoints[i]
+		var d1: float = Vector2(wp.x - here.x, wp.z - here.z).length()
+		if d1 < 0.8:
+			continue
+		var d2: float = Vector2(tgt.x - wp.x, tgt.z - wp.z).length()
+		var sc: float = d1 + d2
+		if sc < best_score:
+			best_score = sc
+			best = i
+	if best >= 0:
+		var wp2: Vector3 = waypoints[best]
+		var d3 := Vector3(wp2.x - here.x, 0.0, wp2.z - here.z)
+		if d3.length() > 0.05:
+			moth.position += d3.normalized() * speed * delta
+	else:
+		moth.position += dir.normalized() * speed * delta
+
 func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 	if reveal_t > 0.0:
 		reveal_t -= delta
+	if hit_cd > 0.0:
+		hit_cd -= delta
+	if ai_lunge_cd > 0.0:
+		ai_lunge_cd -= delta
 	var ppos: Vector3 = player.global_position + Vector3(0, 1.3, 0)
 	var mpos: Vector3 = moth.position
 	var to_p: Vector3 = ppos - mpos
 	var dist: float = to_p.length()
+	var flat := Vector3(to_p.x, 0.0, to_p.z)
+	var fwd: Vector3 = -cam.global_transform.basis.z
+	var looking: bool = fwd.dot((mpos - cam.global_position).normalized()) > 0.9
 	if flare_stag > 0.0:
+		mstate = "flee"
 		return
 	if has_lantern and dist < 5.5:
-		moth.position -= to_p.normalized() * 2.2 * delta
+		mstate = "withdraw"
+		_ai_route_to(moth.position - flat.normalized() * 3.5, 2.4, delta)
+		glow.light_energy = 0.5
 		return
 	if power and not torch_on and not hiding and dist < 9.0:
-		moth.position -= to_p.normalized() * 2.4 * delta
+		mstate = "withdraw"
+		_ai_route_to(moth.position - flat.normalized() * 3.5, 2.4, delta)
 		glow.light_energy = 0.5
 		return
 	var sees := false
 	if not hiding:
 		if dist < 26.0 and _los(mpos, ppos):
-			var noise_r: float = 2.5 if crouching else (10.0 if sprinting else 6.0)
-			var lit: bool = torch_on and dist < 14.0
+			var noise_r: float = 2.5 if crouching else (11.0 if sprinting else 5.5)
+			var lit: bool = torch_on and dist < 13.0 and looking
 			if dist < noise_r or lit:
 				sees = true
-	else:
-		if hide_known:
-			sees = true
+	elif hide_known:
+		sees = true
 	if sees:
-		if mstate != "chase":
-			mstate = "chase"
-			if spoken.has("v3"):
-				_speak("v10", false)
-			else:
-				_speak("v3", false)
 		last_seen = ppos
 		lost_t = 0.0
+		if mstate != "chase" and mstate != "lunge" and ai_withdraw_t <= 0.0 and mstate != "stalk":
+			mstate = "chase"
+			ai_round += 1
+			if ai_round % 3 == 1:
+				_speak("v3", false)
+			elif ai_round % 3 == 2:
+				_speak("v10", false)
+			else:
+				_speak("v8", false)
+	else:
+		lost_t += delta
 	if flee_t > 0.0:
 		flee_t -= delta
 		mstate = "flee"
-		moth.position -= to_p.normalized() * 3.0 * delta
+		_ai_route_to(moth.position - flat.normalized() * 4.0, 3.0, delta)
 		glow.light_energy = 0.5
 		return
-	var fwd: Vector3 = -cam.global_transform.basis.z
-	if reveal_t <= 0.0 and torch_on and not hiding and dist > 2.5 and dist < 9.0 and fwd.dot((mpos - cam.global_position).normalized()) > 0.9:
+	if reveal_t <= 0.0 and torch_on and not hiding and dist > 2.5 and dist < 9.0 and looking:
 		flee_t = 2.2
+		ai_lunge_t = 0.0
+		ai_withdraw_t = 0.0
 		_speak("v5", false)
-		if spoken.has("v5"):
+		_speak("v11", false)
+		_speak("v9", false)
+	if ai_withdraw_t > 0.0:
+		ai_withdraw_t -= delta
+		mstate = "withdraw"
+		_ai_route_to(moth.position - flat.normalized() * 5.0, 2.6, delta)
+		glow.light_energy = 0.5
+		if ai_withdraw_t <= 0.0:
+			mstate = "stalk"
+			ai_stalk_t = 2.4
+		return
+	if mstate == "lunge":
+		ai_lunge_t -= delta
+		if flat.length() > 0.05:
+			moth.position += flat.normalized() * 6.2 * delta
+		if ai_lunge_t <= 0.0:
+			if not hiding and dist < 2.4:
+				_damage(18.0, moth.position)
+				hit_cd = 0.9
+				_speak("v6", false)
+			ai_lunge_cd = 2.4
+			ai_withdraw_t = 2.0
 			_speak("v9", false)
+			mstate = "withdraw"
+		if moth.position.distance_to(ppos) > 0.05:
+			moth.look_at(ppos, Vector3.UP)
+		return
 	if mstate == "chase":
-		var tgt: Vector3 = hide_spot[0].position + Vector3(0, 1.3, 0) if (hiding and hide_known) else last_seen
-		var dir: Vector3 = tgt - moth.position
-		if dir.length() > 0.35:
-			moth.position += dir.normalized() * 2.9 * delta
-		if not sees:
-			lost_t += delta
-			if lost_t > 2.2:
+		_ai_route_to(last_seen, 2.7, delta)
+		if dist < 2.3 and ai_lunge_cd <= 0.0 and not hiding:
+			mstate = "lunge"
+			ai_lunge_t = 0.26
+			hit_cd = 1.1
+			_speak("v4", false)
+			if moth.position.distance_to(ppos) > 0.05:
+				moth.look_at(ppos, Vector3.UP)
+			return
+		if not sees and lost_t > 3.0:
+			mstate = "search"
+			search_t = 5.0
+			_speak("v7", false)
+	elif mstate == "stalk":
+		ai_stalk_t -= delta
+		var ring := 5.6
+		var ang: float = atan2(moth.position.z - ppos.z, moth.position.x - ppos.x)
+		ang += 0.42 * delta * (1.0 if ai_round % 2 == 0 else -1.0)
+		var goal := Vector3(ppos.x + cos(ang) * ring, 0.0, ppos.z + sin(ang) * ring)
+		if sees and dist < 3.2:
+			mstate = "chase"
+		elif dist > 9.5:
+			_ai_route_to(ppos, 2.2, delta)
+		else:
+			_ai_route_to(goal, 1.9, delta)
+		glow.light_energy = 0.6
+		if ai_stalk_t <= 0.0:
+			if sees:
+				mstate = "chase"
+			else:
 				mstate = "search"
-				search_t = 6.0
+				search_t = 4.0
 	elif mstate == "search":
-		var dir2: Vector3 = last_seen - moth.position
-		if dir2.length() > 0.4:
-			moth.position += dir2.normalized() * 1.9 * delta
+		_ai_route_to(last_seen, 2.0, delta)
 		search_t -= delta
 		if search_t <= 0.0:
 			mstate = "patrol"
+			wpi = 0
 		if sees:
 			mstate = "chase"
 	else:
 		mstate = "patrol"
 		if reveal_t > 0.0:
-			if Vector2(to_p.x, to_p.z).length() > 0.3:
-				moth.look_at(Vector3(player.global_position.x, 1.75, player.global_position.z), Vector3.UP)
+			if flat.length() > 0.3:
+				moth.look_at(Vector3(player.global_position.x, 1.8, player.global_position.z), Vector3.UP)
 			glow.light_energy = 1.0
 			return
 		if waypoints.size() > 0:
 			var wpt: Vector3 = waypoints[wpi]
-			var dir3: Vector3 = wpt - moth.position
+			var dir3 := Vector3(wpt.x - moth.position.x, 0.0, wpt.z - moth.position.z)
 			if dir3.length() < 0.8:
 				wpi = (wpi + 1) % waypoints.size()
 			else:
 				moth.position += dir3.normalized() * 1.5 * delta
 		glow.light_energy = 0.8
-	if not hiding and dist < 1.9 and hit_cd <= 0.0:
-		hit_cd = 2.2
-		_damage(25.0, moth.position)
-		_speak("v6")
-	elif hiding and hide_known and hide_anim >= 1.0 and Vector2(hide_spot[0].position.x - moth.position.x, hide_spot[0].position.z - moth.position.z).length() < 1.6 and hit_cd <= 0.0:
+		if dist < 12.0 and dist > 4.5 and not hiding and ai_lunge_cd <= 0.0:
+			ai_stalk_t = 2.2
+			mstate = "stalk"
+	if hiding and hide_known and hide_anim >= 1.0 and Vector2(hide_spot[0].position.x - moth.position.x, hide_spot[0].position.z - moth.position.z).length() < 1.6 and hit_cd <= 0.0:
 		hit_cd = 2.4
-		_damage(35.0, moth.position)
+		_damage(30.0, moth.position)
 		_hide_exit()
 		_say("She pulled you out!")
-		_speak("v6")
-	if hit_cd > 0.0:
-		hit_cd -= delta
+		_speak("v6", false)
 	if moth.position.distance_to(ppos) > 0.05:
 		moth.look_at(ppos, Vector3.UP)
 

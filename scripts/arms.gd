@@ -19,6 +19,7 @@ var ox := 0.0
 var wolf_cd := 0.0
 var wolf_t := 0.0
 var wolf_lunge := 0.0
+var wolf_circle := 1.0
 var mskel: Skeleton3D
 var mobj: Node3D
 var moth_static: MeshInstance3D
@@ -111,7 +112,7 @@ func _process(delta: float) -> void:
 	if st == "playing":
 		_anim_moth(cur, delta)
 		if "mstate" in cur:
-			if str(cur.mstate) == "chase":
+			if str(cur.mstate) == "chase" or str(cur.mstate) == "lunge":
 				if chase.stream != null and not chase.playing:
 					chase.volume_db = -14.0
 					chase.play()
@@ -579,9 +580,9 @@ func _anim_moth(cur: Node, delta: float) -> void:
 	var mode := 0
 	if "mstate" in cur:
 		var ms := str(cur.mstate)
-		if ms == "chase":
+		if ms == "chase" or ms == "lunge":
 			mode = 2
-		elif ms == "flee" or ms == "search":
+		elif ms == "flee" or ms == "search" or ms == "stalk" or ms == "withdraw":
 			mode = 1
 	var hc: float = 0.0
 	if "hit_cd" in cur:
@@ -681,6 +682,7 @@ func _wolf(cur: Node, delta: float) -> void:
 	if not wolf.visible:
 		return
 	wolf_t += delta
+	wolf_circle = 1.0 if int(wolf_t / 2.8) % 2 == 0 else -1.0
 	var ppos: Vector3 = cur.player.global_position
 	var wp: Vector3 = wolf.position
 	var to := Vector3(ppos.x - wp.x, 0.0, ppos.z - wp.z)
@@ -697,11 +699,22 @@ func _wolf(cur: Node, delta: float) -> void:
 		run = 1
 	elif dist > 1.7:
 		var can_see: bool = dist < 9.0 or _los_world(cur, wp + Vector3(0, 1.0, 0), ppos + Vector3(0, 1.0, 0))
-		if can_see:
+		var backoff: bool = wolf_cd > 1.1
+		if backoff and dist < 6.0:
+			wolf.position -= to.normalized() * 2.8 * delta
+			run = 1
+		elif can_see:
 			var spd: float = 3.4 if dist < 14.0 else 2.2
 			wolf.position += to.normalized() * spd * delta
-			wolf.position.y = abs(sin(wolf_t * 6.5)) * 0.1
 			run = 2 if dist < 14.0 else 1
+		else:
+			wolf.position += to.normalized() * 2.0 * delta
+			run = 1
+		if dist < 7.5:
+			var side := Vector3(-to.z, 0.0, to.x).normalized()
+			wolf.position += side * wolf_circle * (1.7 if backoff else 0.8) * delta
+		if can_see:
+			wolf.position.y = abs(sin(wolf_t * 6.5)) * 0.1 if run == 2 else abs(sin(wolf_t * 3.0)) * 0.03
 		else:
 			wolf.position.y = abs(sin(wolf_t * 3.0)) * 0.03
 		if Vector2(ppos.x - wp.x, ppos.z - wp.z).length() > 0.05:
