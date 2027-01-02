@@ -329,6 +329,18 @@ func _shot_run() -> void:
 		moth.position = Vector3(0.2, 1.95, 2.0)
 	await _shot_wait(16)
 	await _shot_save("library")
+	player.position = Vector3(-7.8, 0.3, -7.0)
+	yaw = atan2(1.2, 2.05)
+	pitch = -0.36
+	player.rotation.y = yaw
+	cam.fov = 46.0
+	await _shot_wait(8)
+	await _shot_save("library_key")
+	cam.fov = 74.0
+	pitch = 0.0
+	yaw = 0.0
+	player.rotation.y = 0.0
+	player.position = Vector3(0.0, 0.3, 10.0)
 	flare_have = true
 	flare_spent = false
 	if flare_model != null:
@@ -958,7 +970,8 @@ func _cc0_dress(idx: int, ox: float, w: float, d: float) -> void:
 		_cc0("filing_cabinet", Vector3(ox + w * 0.5 - 0.75, 0.0, 8.6), -PI * 0.5)
 		if room_nodes[0].has("pos"):
 			var kp: Vector3 = room_nodes[0]["pos"]
-			_cc0("key_ring", Vector3(kp.x + 0.35, kp.y + 0.02, kp.z + 0.3), 0.4)
+			_cc0("nightstand", Vector3(kp.x, 0.0, kp.z), 0.0)
+			_cc0("key_ring", Vector3(kp.x + 0.14, 1.015, kp.z + 0.13), 0.4)
 	elif idx == 1:
 		_cc0("hearth", Vector3(ox - w * 0.5 + 0.55, 0.0, 1.0), PI * 0.5)
 		_cc0("table", Vector3(ox + 5.6, 0.0, 5.0), 0.4)
@@ -1182,7 +1195,7 @@ func _build_library(ox: float) -> void:
 	_wardrobe(0, Vector3(ox - 11.9, 0, -8.0), 90.0)
 	var km := emit_mat(Color(0.95, 0.8, 0.3), Color(1.0, 0.8, 0.25), 1.5, 0.3)
 	var kn := Node3D.new()
-	kn.position = Vector3(ox - 9.2, 1.06, -9.2)
+	kn.position = Vector3(ox - 9.2, 1.02, -9.2)
 	add_child(kn)
 	prop(Vector3(0.22, 0.03, 0.05), Vector3(0, 0.03, 0), km, kn)
 	prop(Vector3(0.07, 0.03, 0.07), Vector3(0.14, 0.03, 0), km, kn)
