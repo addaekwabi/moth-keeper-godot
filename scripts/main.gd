@@ -127,6 +127,7 @@ var hint_label: Label
 var touch_btns: Array = []
 var controls_layer: CanvasLayer
 var controls_open := false
+var controls_over_pause := false
 var bot_i := 0
 var bot_stuck_t := 0.0
 var bot_last_pos := Vector3.ZERO
@@ -3122,11 +3123,17 @@ func _show_controls() -> void:
 	if controls_layer != null:
 		controls_layer.visible = true
 		controls_open = true
+		controls_over_pause = state == "paused"
+		if controls_over_pause and pause_layer != null:
+			pause_layer.get_meta("dim").visible = false
 
 func _close_controls() -> void:
 	if controls_layer != null:
 		controls_layer.visible = false
 		controls_open = false
+		if controls_over_pause and state == "paused" and pause_layer != null:
+			pause_layer.get_meta("dim").visible = true
+		controls_over_pause = false
 
 func _show_menu() -> void:
 	state = "menu"
