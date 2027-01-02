@@ -365,6 +365,8 @@ func _upgrade_moth(cur: Node) -> void:
 			(c as Node3D).visible = false
 	(mo as Node3D).add_child(n)
 	mobj = n as Node3D
+	for mh in mobj.find_children("*", "MeshInstance3D", true, false):
+		(mh as MeshInstance3D).layers = 2
 	var box := _aabb(mobj, Transform3D.IDENTITY)
 	var md: float = max(box.size.x, max(box.size.y, box.size.z))
 	if md < 0.0001:
@@ -464,7 +466,8 @@ void fragment() {
 	glow.light_color = Color(0.72, 0.62, 1.0)
 	glow.light_energy = 0.4
 	glow.omni_range = 5.0
-	glow.position = Vector3(0, 1.25, 0)
+	glow.light_cull_mask = 1
+	glow.position = Vector3(0, 1.45, 0.85)
 	(mo as Node3D).add_child(glow)
 	if mskel == null:
 		print("MK_NO_MOTH_SKEL")

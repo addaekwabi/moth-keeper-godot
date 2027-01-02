@@ -92,6 +92,8 @@ var ai_lunge_cd := 0.0
 var ai_withdraw_t := 0.0
 var ai_stalk_t := 0.0
 var ai_round := 0
+var encounter_t := 0.0
+var calm_t := 8.0
 var hurt_t := 0.0
 var msg_t := 0.0
 var flare_have := false
@@ -707,6 +709,10 @@ func _movie_tick(delta: float) -> void:
 		_use()
 	if t >= 7.2 and not movie_done.has("lib"):
 		movie_done["lib"] = true
+		if hud != null:
+			hud.visible = true
+		torch.visible = true
+		print("MK_MOVIE_HUD hud=" + str(hud.visible) + " torch=" + str(torch.visible) + " state=" + str(state))
 		player.position = Vector3(0.0, 0.3, 10.0)
 		yaw = 0.0
 		pitch = -0.05
@@ -723,6 +729,9 @@ func _movie_tick(delta: float) -> void:
 	if t >= 11.8 and not movie_done.has("cellar"):
 		movie_done["cellar"] = true
 		_auto_resume(1)
+		if hud != null:
+			hud.visible = true
+		torch.visible = true
 	if t >= 13.5 and not movie_done.has("wolfset"):
 		movie_done["wolfset"] = true
 		player.position = Vector3(60.0, 0.3, -2.0)
@@ -781,13 +790,13 @@ func _mothclean_run() -> void:
 	n3.position = Vector3(0.0, 0.0, 6.5)
 	var kl := OmniLight3D.new()
 	kl.light_color = Color(1.0, 0.95, 0.88)
-	kl.light_energy = 3.5
+	kl.light_energy = 1.15
 	kl.omni_range = 14.0
 	kl.position = Vector3(-1.6, 2.4, 9.6)
 	add_child(kl)
 	var fl := OmniLight3D.new()
 	fl.light_color = Color(0.82, 0.87, 1.0)
-	fl.light_energy = 1.8
+	fl.light_energy = 0.45
 	fl.omni_range = 14.0
 	fl.position = Vector3(1.6, 1.6, 9.2)
 	add_child(fl)
@@ -904,9 +913,9 @@ func _env() -> void:
 	env.ambient_light_color = Color(0.3, 0.33, 0.52)
 	env.ambient_light_energy = 0.42
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.08
+	env.tonemap_exposure = 0.97
 	env.glow_enabled = true
-	env.glow_intensity = 0.5
+	env.glow_intensity = 0.32
 	env.glow_bloom = 0.05
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.035, 0.03, 0.055)
@@ -1985,10 +1994,10 @@ func _player() -> void:
 	torch = SpotLight3D.new()
 	torch.position = Vector3(0.12, -0.16, -0.47)
 	torch.light_color = Color(1.0, 0.94, 0.82)
-	torch.light_energy = 4.6
+	torch.light_energy = 3.9
 	torch.spot_range = 38.0
 	torch.spot_angle = 42.0
-	torch.spot_attenuation = 0.55
+	torch.spot_attenuation = 0.9
 	torch.shadow_enabled = true
 	cam.add_child(torch)
 	_hand_torch()
@@ -2040,6 +2049,31 @@ func _hand_torch() -> void:
 	fill.omni_range = 2.2
 	fill.omni_attenuation = 1.2
 	cam.add_child(fill)
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = Color(0.58, 0.45, 0.38)
+	skin.roughness = 0.72
+	skin.rim_enabled = true
+	skin.rim = 0.35
+	var hand := MeshInstance3D.new()
+	var hcaps := CapsuleMesh.new()
+	hcaps.radius = 0.032
+	hcaps.height = 0.115
+	hand.mesh = hcaps
+	hand.material_override = skin
+	hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hand.position = Vector3(0.185, -0.205, -0.385)
+	hand.rotation_degrees = Vector3(82, 8, -14)
+	cam.add_child(hand)
+	var arm := MeshInstance3D.new()
+	var acaps := CapsuleMesh.new()
+	acaps.radius = 0.042
+	acaps.height = 0.34
+	arm.mesh = acaps
+	arm.material_override = skin
+	arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	arm.position = Vector3(0.315, -0.335, -0.19)
+	arm.rotation_degrees = Vector3(64, -8, -38)
+	cam.add_child(arm)
 	print("MK_TORCH_MODEL ok tris_scaled=" + str(s))
 
 func _flare_model() -> void:
@@ -2462,9 +2496,19 @@ func _mk_icon_btn(ic: String, al: float, at: float, ar: float, ab: float, ol: fl
 	b.offset_top = ot
 	b.offset_right = or_
 	b.offset_bottom = ob
-	b.add_theme_stylebox_override("normal", _mk_round_sb(Color(0.055, 0.065, 0.095, 0.58), Color(1, 1, 1, 0.16), 18))
-	b.add_theme_stylebox_override("hover", _mk_round_sb(Color(0.08, 0.095, 0.135, 0.68), Color(1, 1, 1, 0.24), 18))
-	b.add_theme_stylebox_override("pressed", _mk_round_sb(Color(0.16, 0.19, 0.26, 0.8), Color(0.85, 0.9, 1.0, 0.4), 18))
+	var nsb := _mk_round_sb(Color(0.035, 0.042, 0.06, 0.44), Color(1, 1, 1, 0.22), 40, 2)
+	nsb.shadow_color = Color(0, 0, 0, 0.38)
+	nsb.shadow_size = 10
+	nsb.shadow_offset = Vector2(0, 3)
+	var hsb := _mk_round_sb(Color(0.07, 0.08, 0.11, 0.55), Color(1, 1, 1, 0.34), 40, 2)
+	hsb.shadow_color = Color(0, 0, 0, 0.4)
+	hsb.shadow_size = 12
+	var psb := _mk_round_sb(Color(0.72, 0.5, 0.22, 0.85), Color(1, 0.92, 0.75, 0.8), 40, 2)
+	psb.shadow_color = Color(0.9, 0.62, 0.3, 0.45)
+	psb.shadow_size = 14
+	b.add_theme_stylebox_override("normal", nsb)
+	b.add_theme_stylebox_override("hover", hsb)
+	b.add_theme_stylebox_override("pressed", psb)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.add_theme_constant_override("icon_max_width", isz)
 	var ip := "res://assets/ui/" + ic + ".png"
@@ -3300,6 +3344,7 @@ func _enter_chapter(i: int) -> void:
 	ai_withdraw_t = 0.0
 	ai_stalk_t = 0.0
 	ai_round = 0
+	encounter_t = 0.0
 	wpi = 0
 	waypoints = room_wps[i]
 	spots = room_spots[i]
@@ -4352,6 +4397,8 @@ func _ai_route_to(tgt: Vector3, speed: float, delta: float) -> void:
 		moth.position += dir.normalized() * speed * delta
 
 func _ai(delta: float, moving: bool, sprinting: bool) -> void:
+	encounter_t += delta
+	var calm: bool = encounter_t < calm_t
 	if reveal_t > 0.0:
 		reveal_t -= delta
 	if hit_cd > 0.0:
@@ -4371,12 +4418,12 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 	if has_lantern and dist < 5.5:
 		mstate = "withdraw"
 		_ai_route_to(moth.position - flat.normalized() * 3.5, 2.4, delta)
-		glow.light_energy = 0.5
+		glow.light_energy = 0.28
 		return
 	if power and not torch_on and not hiding and dist < 9.0:
 		mstate = "withdraw"
 		_ai_route_to(moth.position - flat.normalized() * 3.5, 2.4, delta)
-		glow.light_energy = 0.5
+		glow.light_energy = 0.28
 		return
 	var sees := false
 	if not hiding:
@@ -4390,7 +4437,10 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 	if sees:
 		last_seen = ppos
 		lost_t = 0.0
-		if mstate != "chase" and mstate != "lunge" and ai_withdraw_t <= 0.0 and mstate != "stalk":
+		if calm and reveal_t <= 0.0:
+			mstate = "stalk"
+			ai_stalk_t = 2.0
+		if not calm and mstate != "chase" and mstate != "lunge" and ai_withdraw_t <= 0.0 and mstate != "stalk":
 			mstate = "chase"
 			ai_round += 1
 			if ai_round % 3 == 1:
@@ -4405,7 +4455,7 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 		flee_t -= delta
 		mstate = "flee"
 		_ai_route_to(moth.position - flat.normalized() * 4.0, 3.0, delta)
-		glow.light_energy = 0.5
+		glow.light_energy = 0.28
 		return
 	if reveal_t <= 0.0 and torch_on and not hiding and dist > 2.5 and dist < 9.0 and looking:
 		flee_t = 2.2
@@ -4418,14 +4468,14 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 		ai_withdraw_t -= delta
 		mstate = "withdraw"
 		_ai_route_to(moth.position - flat.normalized() * 5.0, 2.6, delta)
-		glow.light_energy = 0.5
+		glow.light_energy = 0.28
 		if ai_withdraw_t <= 0.0:
 			mstate = "stalk"
 			ai_stalk_t = 2.4
 		return
 	if mstate == "lunge":
 		ai_lunge_t -= delta
-		if flat.length() > 0.05:
+		if flat.length() > 1.75 and flat.length() > 0.05:
 			moth.position += flat.normalized() * 6.2 * delta
 		if ai_lunge_t <= 0.0:
 			if not hiding and dist < 2.4:
@@ -4441,7 +4491,7 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 		return
 	if mstate == "chase":
 		_ai_route_to(last_seen, 2.7, delta)
-		if dist < 2.3 and ai_lunge_cd <= 0.0 and not hiding:
+		if dist < 2.3 and ai_lunge_cd <= 0.0 and not hiding and not calm:
 			mstate = "lunge"
 			ai_lunge_t = 0.26
 			hit_cd = 1.1
@@ -4455,7 +4505,7 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 			_speak("v7", false)
 	elif mstate == "stalk":
 		ai_stalk_t -= delta
-		var ring := 5.6
+		var ring: float = 7.2 if calm else 5.6
 		var ang: float = atan2(moth.position.z - ppos.z, moth.position.x - ppos.x)
 		ang += 0.42 * delta * (1.0 if ai_round % 2 == 0 else -1.0)
 		var goal := Vector3(ppos.x + cos(ang) * ring, 0.0, ppos.z + sin(ang) * ring)
@@ -4465,7 +4515,7 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 			_ai_route_to(ppos, 2.2, delta)
 		else:
 			_ai_route_to(goal, 1.9, delta)
-		glow.light_energy = 0.6
+		glow.light_energy = 0.3
 		if ai_stalk_t <= 0.0:
 			if sees:
 				mstate = "chase"
@@ -4485,7 +4535,7 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 		if reveal_t > 0.0:
 			if flat.length() > 0.3:
 				moth.look_at(Vector3(player.global_position.x, 1.8, player.global_position.z), Vector3.UP)
-			glow.light_energy = 1.0
+			glow.light_energy = 0.4
 			return
 		if waypoints.size() > 0:
 			var wpt: Vector3 = waypoints[wpi]
@@ -4494,8 +4544,8 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 				wpi = (wpi + 1) % waypoints.size()
 			else:
 				moth.position += dir3.normalized() * 1.5 * delta
-		glow.light_energy = 0.8
-		if dist < 12.0 and dist > 4.5 and not hiding and ai_lunge_cd <= 0.0:
+		glow.light_energy = 0.35
+		if dist < 12.0 and dist > 4.5 and not hiding and ai_lunge_cd <= 0.0 and not calm:
 			ai_stalk_t = 2.2
 			mstate = "stalk"
 	if hiding and hide_known and hide_anim >= 1.0 and Vector2(hide_spot[0].position.x - moth.position.x, hide_spot[0].position.z - moth.position.z).length() < 1.6 and hit_cd <= 0.0:
@@ -4504,6 +4554,17 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 		_hide_exit()
 		_say("She pulled you out!")
 		_speak("v6", false)
+	# body collision: never overlap the player; stop at arm's reach
+	if not hiding:
+		var sep := Vector3(moth.position.x - player.position.x, 0.0, moth.position.z - player.position.z)
+		var sepd: float = sep.length()
+		if sepd < 1.55:
+			if sepd < 0.05:
+				sep = Vector3(0.0, 0.0, 1.0)
+			else:
+				sep = sep / sepd
+			moth.position.x = player.position.x + sep.x * 1.55
+			moth.position.z = player.position.z + sep.z * 1.55
 	if moth.position.distance_to(ppos) > 0.05:
 		moth.look_at(ppos, Vector3.UP)
 
