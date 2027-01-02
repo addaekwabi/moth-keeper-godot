@@ -182,6 +182,8 @@ var house_mode := false
 var walk_mode := false
 var fp_arms: Node3D = null
 var torch_model: Node3D = null
+var mm: Control = null
+var mm_big := false
 var mothclean_mode := false
 var movie_t := 0.0
 var movie_done := {}
@@ -282,6 +284,7 @@ func _ready() -> void:
 	_ui()
 	_audio()
 	_attach_fp_arms()
+	_mk_minimap()
 	if moth != null:
 		moth.visible = false
 	if OS.get_cmdline_user_args().has("--smoke"):
@@ -4077,6 +4080,8 @@ func _smoke_tick() -> void:
 		return
 
 func _process(delta: float) -> void:
+	if mm != null:
+		mm.queue_redraw()
 	_input_mode_tick(delta)
 	if play_mode:
 		_bot_tick(delta)
@@ -5046,7 +5051,7 @@ func _walk_run() -> void:
 			if not hud.visible:
 				hud.visible = true
 			if frames % 60 == 0:
-				print("MK_WALK_HUD frame=" + str(frames) + " hud=" + str(hud.visible) + " obj=" + str(obj_label.visible))
+				print("MK_WALK_HUD frame=" + str(frames) + " hud=" + str(hud.visible) + " obj=" + str(obj_label.visible) + " minimap=" + str(mm != null and mm.visible))
 			var k: float = clampf(tt / dur, 0.0, 1.0)
 			var ks: float = k * k * (3.0 - 2.0 * k)
 			var px: float = lerpf(float(a[0]), float(b[0]), ks)
@@ -5245,3 +5250,90 @@ func _wh_exterior(bx: float) -> void:
 		prop(Vector3(2.75, 0.09, 0.09), Vector3(fx + ws * 1.65, 1.2, -52.0), iron)
 		prop(Vector3(2.75, 0.09, 0.09), Vector3(fx + ws * 1.65, 2.3, -52.0), iron)
 	prop(Vector3(3.4, 0.3, 0.3), Vector3(fx, 3.1, -52.0), iron)
+
+
+func _mk_minimap() -> void:
+	mm = Control.new()
+	mm.size = Vector2(128, 128)
+	mm.mouse_filter = Control.MOUSE_FILTER_STOP
+	mm.position = Vector2(get_viewport().get_visible_rect().size.x - 140.0, 12.0)
+	hud.add_child(mm)
+	mm.draw.connect(_draw_minimap)
+	mm.gui_input.connect(_mm_input)
+
+func _mm_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		mm_big = not mm_big
+		mm.size = Vector2(360, 360) if mm_big else Vector2(128, 128)
+		mm.position = Vector2(get_viewport().get_visible_rect().size.x - (372.0 if mm_big else 140.0), 12.0)
+	elif ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed:
+		mm_big = not mm_big
+		mm.size = Vector2(360, 360) if mm_big else Vector2(128, 128)
+		mm.position = Vector2(get_viewport().get_visible_rect().size.x - (372.0 if mm_big else 140.0), 12.0)
+
+func _draw_minimap() -> void:
+	var w: float = mm.size.x
+	var h: float = mm.size.y
+	mm.draw_rect(Rect2(0, 0, w, h), Color(0.055, 0.075, 0.16))
+	if player == null:
+		return
+	var relx: float = player.position.x - 400.0 - 4.0
+	var relz: float = player.position.z - 4.0
+	var f: int = 1 if player.position.y > 2.2 else 0
+	var view: float = 44.0 if mm_big else (38.0 if (absf(relx) > 20.0 or relz > 15.0 or relz < -16.0) else 18.0)
+	var cx: float = 0.0 if mm_big else relx
+	var cz: float = 0.0 if mm_big else relz
+	var k: float = w / view
+	var ox: float = w * 0.5
+	var oy: float = h * 0.5 + 6.0
+	# house footprint and rooms
+	mm.draw_rect(Rect2(ox + (-20.0 - cx) * k, oy + (-20.0 - cz) * k, 40.0 * k, 40.0 * k), Color("#e9dfc8"))
+	var plan: Array = WH_PLAN0 if f == 0 else WH_PLAN1
+	for i in range(5):
+		for j in range(5):
+			var rx: float = ox + ((-20.0 + i * 8.0) - cx) * k
+			var rz: float = oy + ((-20.0 + j * 8.0) - cz) * k
+			if not wh_atr(i, j):
+				var nm: String = plan[j * 5 + i]
+				var col := Color("#c6d0b4")
+				if nm.findn("Bed") >= 0:
+					col = Color("#d9b7b0")
+				elif nm.findn("Bath") >= 0 or nm.findn("Spa") >= 0 or nm.findn("Kitchen") >= 0:
+					col = Color("#b4d3d6")
+				elif nm.findn("Lounge") >= 0 or nm.findn("Dining") >= 0 or nm.findn("Bar") >= 0:
+					col = Color("#e6c795")
+				mm.draw_rect(Rect2(rx + 1.0, rz + 1.0, 8.0 * k - 2.0, 8.0 * k - 2.0), col)
+				# doorway ticks on shared edges with other real rooms
+				for d in [[1, 0], [0, 1]]:
+					var ni: int = i + int(d[0])
+					var nj: int = j + int(d[1])
+					if ni < 5 and nj < 5 and not wh_atr(ni, nj):
+						var mx: float = rx + (8.0 * k)
+						var mz: float = rz + (8.0 * k)
+						if int(d[0]) == 1:
+							mm.draw_rect(Rect2(mx - 1.5, rz + 4.0 * k - 5.0, 3.0, 10.0), Color("#c9962f"))
+						else:
+							mm.draw_rect(Rect2(rx + 4.0 * k - 5.0, mz - 1.5, 10.0, 3.0), Color("#c9962f"))
+			elif f == 1:
+				mm.draw_rect(Rect2(rx + 1.0, rz + 1.0, 8.0 * k - 2.0, 8.0 * k - 2.0), Color("#6d6558"))
+	# outer wall
+	mm.draw_rect(Rect2(ox + (-20.0 - cx) * k, oy + (-20.0 - cz) * k, 40.0 * k, 40.0 * k), Color("#1d1a17"), false, 2.0)
+	# stair (web coords -2..2 x, -10..-2 z) red runner blocks
+	for si in range(8):
+		mm.draw_rect(Rect2(ox + (-2.0 - cx) * k, oy + ((-10.0 + si) - cz) * k, 4.0 * k, k * 0.62), Color("#7a2430"))
+	# player arrow rotated with facing
+	var fx: float = -sin(yaw)
+	var fz: float = -cos(yaw)
+	var ppx: float = ox + (relx - cx) * k
+	var ppz: float = oy + (relz - cz) * k
+	var sz: float = 11.0 if not mm_big else 16.0
+	var tip := Vector2(ppx + fx * sz, ppz + fz * sz)
+	var bl := Vector2(ppx - fx * sz * 0.55 - fz * sz * 0.62, ppz - fz * sz * 0.55 + fx * sz * 0.62)
+	var br := Vector2(ppx - fx * sz * 0.55 + fz * sz * 0.62, ppz - fz * sz * 0.55 - fx * sz * 0.62)
+	var bc := Vector2(ppx - fx * sz * 0.2, ppz - fz * sz * 0.2)
+	mm.draw_colored_polygon(PackedVector2Array([tip, br, bc, bl]), Color("#1668ff"))
+	mm.draw_polyline(PackedVector2Array([tip, br, bc, bl, tip]), Color(1, 1, 1), 1.6)
+	# header label
+	var font: Font = ThemeDB.fallback_font
+	mm.draw_rect(Rect2(0, 0, w, 16), Color(0, 0, 0, 0.75))
+	mm.draw_string(font, Vector2(5, 12), ("Upstairs" if f == 1 else "Ground floor"), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1))
