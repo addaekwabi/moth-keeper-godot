@@ -2006,10 +2006,10 @@ func _player() -> void:
 	torch = SpotLight3D.new()
 	torch.position = Vector3(0.12, -0.16, -0.47)
 	torch.light_color = Color(1.0, 0.94, 0.82)
-	torch.light_energy = 3.9
+	torch.light_energy = 2.5
 	torch.spot_range = 38.0
 	torch.spot_angle = 42.0
-	torch.spot_attenuation = 0.9
+	torch.spot_attenuation = 1.45
 	torch.shadow_enabled = true
 	torch.light_cull_mask = 1
 	cam.add_child(torch)
@@ -4707,7 +4707,7 @@ func _build_web_mansion(bx: float) -> void:
 	var gold_m := mat(Color(0.76, 0.6, 0.32), 0.3, "", Vector3.ONE, "", 0.8)
 	var hall_m := mat(Color(0.66, 0.61, 0.5), 0.55, "tile_c.jpg", Vector3(3, 3, 3), "tile_n.jpg")
 	var crystal_m := emit_mat(Color(0.95, 0.88, 0.7), Color(1.0, 0.82, 0.5), 1.6, 0.4)
-	var win_m := emit_mat(Color(0.6, 0.66, 0.82), Color(0.5, 0.6, 0.9), 0.9, 0.3)
+	var win_m := emit_mat(Color(0.5, 0.48, 0.42), Color(0.62, 0.54, 0.4), 0.42, 0.45)
 	var red_m := mat(Color(0.42, 0.1, 0.12), 0.95)
 	var rug_cols: Array = [Color(0.12, 0.2, 0.32), Color(0.42, 0.1, 0.12), Color(0.14, 0.28, 0.22), Color(0.5, 0.38, 0.22)]
 	for f in range(2):
@@ -4726,37 +4726,8 @@ func _build_web_mansion(bx: float) -> void:
 				prop(Vector3(4.3, 0.02, 3.7), Vector3(cx, f * H + 0.03, cz), mat(rug_cols[(i + 2 * j + f) % 4], 1.0))
 				prop(Vector3(0.26, 0.34, 0.26), Vector3(cx, f * H + H - 0.55, cz), crystal_m)
 				prop(Vector3(0.5, 0.06, 0.5), Vector3(cx, f * H + H - 0.38, cz), gold_m)
-				wh_light(Vector3(cx, f * H + H - 0.9, cz), 2.3, 13.0, Color(1.0, 0.82, 0.6))
-				# furniture by room type
-				if nm == "Library":
-					solid(Vector3(2.6, 3.0, 0.4), Vector3(cx + 2.2, f * H + 1.5, cz + 3.6), trim_m)
-					solid(Vector3(2.6, 3.0, 0.4), Vector3(cx - 2.2, f * H + 1.5, cz + 3.6), trim_m)
-					solid(Vector3(1.0, 0.08, 0.8), Vector3(cx, f * H + 0.78, cz), trim_m)
-				elif nm == "Bedroom":
-					solid(Vector3(2.6, 0.5, 2.4), Vector3(cx, f * H + 0.25, cz + 1.2), trim_m)
-					prop(Vector3(2.4, 0.22, 2.2), Vector3(cx, f * H + 0.6, cz + 1.2), mat(Color(0.82, 0.8, 0.74), 0.95))
-					prop(Vector3(2.4, 0.12, 0.8), Vector3(cx, f * H + 0.75, cz + 1.9), red_m)
-				elif nm == "Kitchen":
-					solid(Vector3(3.6, 0.95, 1.1), Vector3(cx, f * H + 0.48, cz - 2.8), mat(Color(0.62, 0.6, 0.56), 0.4, "", Vector3.ONE, "", 0.1))
-					solid(Vector3(1.0, 2.2, 0.8), Vector3(cx + 2.6, f * H + 1.1, cz - 2.9), trim_m)
-				elif nm == "Bath":
-					solid(Vector3(2.4, 0.6, 1.3), Vector3(cx, f * H + 0.3, cz), mat(Color(0.84, 0.84, 0.8), 0.3))
-					solid(Vector3(2.2, 0.85, 0.6), Vector3(cx - 2.4, f * H + 0.42, cz + 3.2), mat(Color(0.7, 0.7, 0.68), 0.4))
-				elif nm == "Dining":
-					solid(Vector3(3.6, 0.1, 1.3), Vector3(cx, f * H + 0.78, cz), trim_m)
-				elif nm == "Lounge":
-					solid(Vector3(3.0, 0.5, 1.0), Vector3(cx, f * H + 0.3, cz + 1.9), mat(Color(0.72, 0.68, 0.6), 1.0))
-					solid(Vector3(3.0, 0.7, 0.3), Vector3(cx, f * H + 0.75, cz + 2.4), mat(Color(0.72, 0.68, 0.6), 1.0))
-				elif nm == "Office":
-					solid(Vector3(2.2, 0.1, 1.0), Vector3(cx, f * H + 0.78, cz), trim_m)
-				elif nm == "Billiards":
-					solid(Vector3(3.2, 0.8, 1.7), Vector3(cx, f * H + 0.4, cz), mat(Color(0.12, 0.3, 0.18), 0.7))
-				elif nm == "Spa":
-					solid(Vector3(4.0, 0.5, 2.6), Vector3(cx, f * H + 0.25, cz), mat(Color(0.74, 0.72, 0.68), 0.3))
-					prop(Vector3(3.6, 0.06, 2.2), Vector3(cx, f * H + 0.52, cz), mat(Color(0.1, 0.36, 0.44), 0.08))
-				elif nm == "Closet":
-					solid(Vector3(1.6, 2.4, 0.6), Vector3(cx - 2.6, f * H + 1.2, cz + 3.4), trim_m)
-					solid(Vector3(1.6, 2.4, 0.6), Vector3(cx + 2.6, f * H + 1.2, cz + 3.4), trim_m)
+				wh_light(Vector3(cx, f * H + H - 0.9, cz), 1.7, 11.0, Color(1.0, 0.82, 0.6))
+				pass
 	# walls on grid lines; doorways between rooms, archways onto the ground-floor hall void
 	for f in range(2):
 		for k in range(6):
@@ -4797,7 +4768,7 @@ func _build_web_mansion(bx: float) -> void:
 	prop(Vector3(44, 0.3, 44), Vector3(bx + 4.0, 9.15, 4.0), trim_m)
 	prop(Vector3(42, 0.1, 42), Vector3(bx + 4.0, 8.96, 4.0), mat(Color(0.7, 0.65, 0.56), 0.95))
 	for hl in [[4.0, 1.0], [4.0, 12.0], [12.0, 16.0], [-4.0, 16.0]]:
-		wh_light(Vector3(bx + float(hl[0]), 8.1, float(hl[1])), 4.2, 24.0, Color(1.0, 0.84, 0.64))
+		wh_light(Vector3(bx + float(hl[0]), 8.1, float(hl[1])), 3.0, 20.0, Color(1.0, 0.84, 0.64))
 	for j in range(5):
 		for i in range(5):
 			var ccx := bx + (-16.0 + i * 8.0 + 4.0)
@@ -4843,7 +4814,11 @@ func _wh_wall(pos: Vector3, length: float, th: float, along_x: bool, doorway: bo
 		solid(sz3, pos, wm)
 		if exterior:
 			var wp := Vector3(pos.x, yy + 2.0, pos.z + (0.18 if pos.z < 0.0 else -0.18)) if along_x else Vector3(pos.x + (0.18 if pos.x < 0.0 else -0.18), yy + 2.0, pos.z)
-			prop(Vector3(1.8, 1.9, 0.06) if along_x else Vector3(0.06, 1.9, 1.8), wp, winm)
+			var wnrm := Vector3(0.0, 0.0, 1.0) if along_x else Vector3(1.0, 0.0, 0.0)
+			prop(Vector3(2.06, 2.14, 0.1) if along_x else Vector3(0.1, 2.14, 2.06), wp, tm)
+			prop(Vector3(1.74, 1.82, 0.05) if along_x else Vector3(0.05, 1.82, 1.74), wp + wnrm * 0.04, winm)
+			prop(Vector3(0.055, 1.82, 0.08) if along_x else Vector3(0.08, 1.82, 0.055), wp + wnrm * 0.06, tm)
+			prop(Vector3(1.74, 0.055, 0.08) if along_x else Vector3(0.08, 0.055, 1.74), wp + wnrm * 0.06, tm)
 		return
 	var gw := 1.9
 	var seg: float = (length - gw) * 0.5
@@ -4949,13 +4924,13 @@ var walk_path: Array = [
 	[4.0, -13.0, 1.75, 4.0, -4.0, 0.0],
 	[4.0, -3.0, 1.75, 4.0, 6.0, 0.0],
 	[4.0, 6.5, 1.75, 0.0, 10.0, 0.0],
-	[0.0, 10.0, 1.75, -6.0, 12.0, 0.0],
-	[-8.0, 12.0, 1.75, -12.0, 13.0, 0.0],
+	[0.0, 8.8, 1.75, -6.0, 12.0, 0.0],
+	[-8.0, 13.2, 1.75, -12.0, 13.0, 0.0],
 	[-12.0, 13.0, 1.75, -12.0, 15.8, 0.6],
 	[-12.0, 11.0, 1.75, -8.0, 12.0, 0.0],
 	[-4.0, 12.0, 1.75, 6.0, 12.0, 0.0],
-	[6.0, 12.0, 1.75, 14.0, 12.0, 0.0],
-	[16.0, 12.0, 1.75, 20.0, 11.0, 0.0],
+	[6.0, 12.4, 1.75, 14.0, 12.4, 0.0],
+	[16.0, 12.4, 1.75, 20.0, 11.0, 0.0],
 	[20.0, 10.5, 1.75, 20.0, 5.0, 0.0],
 	[20.0, 4.5, 1.75, 18.4, 1.6, 0.6],
 	[20.0, 9.0, 1.75, 16.0, 11.0, 0.0],
@@ -5078,6 +5053,19 @@ func _attach_fp_arms() -> void:
 	for mc in nd.find_children("*", "MeshInstance3D", true, false):
 		(mc as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fp_arms = nd
+	var ar0 := get_node_or_null("/root/Arms")
+	if ar0 != null and "inst" in ar0 and ar0.inst != null:
+		ar0.inst.visible = false
+	for ch in cam.get_children():
+		if ch == fp_arms:
+			continue
+		if ch is MeshInstance3D:
+			ch.visible = false
+		else:
+			for mc in ch.find_children("*", "MeshInstance3D", true, false):
+				var mi := mc as MeshInstance3D
+				if mi != null and not fp_arms.is_ancestor_of(mi):
+					mi.visible = false
 	print("MK_FP_ARMS loaded=true size=" + str(snappedf(bb.size.x, 0.01)) + "," + str(snappedf(bb.size.y, 0.01)) + "," + str(snappedf(bb.size.z, 0.01)) + " scale=" + str(snappedf(sc, 0.0001)))
 
 func _wh_furnish(bx: float) -> void:
