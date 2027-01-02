@@ -879,8 +879,8 @@ func _env() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.08
 	env.glow_enabled = true
-	env.glow_intensity = 0.9
-	env.glow_bloom = 0.15
+	env.glow_intensity = 0.5
+	env.glow_bloom = 0.05
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.035, 0.03, 0.055)
 	env.fog_density = 0.04
@@ -1027,8 +1027,8 @@ func _cc0_dress(idx: int, ox: float, w: float, d: float) -> void:
 			_cc0("key_ring", Vector3(kp.x + 0.14, 1.015, kp.z + 0.13), 0.4)
 	elif idx == 1:
 		_cc0("hearth", Vector3(ox - w * 0.5 + 0.55, 0.0, 1.0), PI * 0.5)
-		_cc0("table", Vector3(ox + 5.6, 0.0, 5.0), 0.4)
-		_cc0("stool", Vector3(ox + 4.7, 0.0, 5.6), 0.0)
+		_cc0("table", Vector3(ox + 7.4, 0.0, 7.6), 0.4)
+		_cc0("stool", Vector3(ox + 6.4, 0.0, 8.0), 0.0)
 		_cc0("farmhouse_sink", Vector3(ox + 1.6, 0.0, -9.45), 0.0)
 		if room_nodes[1].has("pos"):
 			var fp: Vector3 = room_nodes[1]["pos"]
@@ -1038,8 +1038,8 @@ func _cc0_dress(idx: int, ox: float, w: float, d: float) -> void:
 		_cc0("bed", Vector3(ox + w * 0.5 - 1.55, 0.0, 1.6), -PI * 0.5)
 		_cc0("nightstand", Vector3(ox + w * 0.5 - 0.55, 0.0, 3.6), -PI * 0.5)
 		_cc0("lantern", Vector3(ox - w * 0.5 + 1.2, 0.86, 3.0), 0.0)
-		_cc0("dresser", Vector3(ox - 3.0, 0.0, -0.3), 0.0)
-		_cc0("table", Vector3(ox - 3.4, 0.0, 3.3), 0.3)
+		_cc0("dresser", Vector3(ox - 6.2, 0.0, -1.2), 0.0)
+		_cc0("table", Vector3(ox - 2.3, 0.0, 3.4), 0.3)
 		_cc0("stool", Vector3(ox + 0.4, 0.0, 3.6), 0.0)
 	elif idx == 3:
 		_cc0("fridge", Vector3(ox - w * 0.5 + 0.6, 0.0, -3.4), PI * 0.5)
@@ -1120,7 +1120,18 @@ func _build_room(idx: int) -> void:
 	var wall_m := mat(r["wc"], 0.95, r["wt"], Vector3(8, 4, 8), "wall_n.jpg" if r["wt"] == "wall_c.jpg" else "wood_n.jpg")
 	solid(Vector3(w, 0.3, d), Vector3(ox, -0.15, 0), floor_m)
 	solid(Vector3(w, 0.3, d), Vector3(ox, 3.95, 0), wall_m)
-	solid(Vector3(w, 4.1, 0.4), Vector3(ox, 1.9, -d * 0.5), wall_m)
+	if idx < 4:
+		var gw := 1.55
+		var seg: float = (w - gw * 2.0) * 0.5
+		solid(Vector3(seg, 4.1, 0.4), Vector3(ox - gw - seg * 0.5, 1.9, -d * 0.5), wall_m)
+		solid(Vector3(seg, 4.1, 0.4), Vector3(ox + gw + seg * 0.5, 1.9, -d * 0.5), wall_m)
+		solid(Vector3(gw * 2.0, 0.75, 0.4), Vector3(ox, 3.725, -d * 0.5), wall_m)
+		var jm := mat(Color(0.14, 0.09, 0.06), 0.85, "wood_c.jpg", Vector3(1, 1, 1), "wood_n.jpg")
+		prop(Vector3(0.22, 3.4, 0.52), Vector3(ox - gw, 1.7, -d * 0.5), jm)
+		prop(Vector3(0.22, 3.4, 0.52), Vector3(ox + gw, 1.7, -d * 0.5), jm)
+		prop(Vector3(gw * 2.0 + 0.44, 0.26, 0.54), Vector3(ox, 3.36, -d * 0.5), jm)
+	else:
+		solid(Vector3(w, 4.1, 0.4), Vector3(ox, 1.9, -d * 0.5), wall_m)
 	solid(Vector3(w, 4.1, 0.4), Vector3(ox, 1.9, d * 0.5), wall_m)
 	solid(Vector3(0.4, 4.1, d), Vector3(ox - w * 0.5, 1.9, 0), wall_m)
 	solid(Vector3(0.4, 4.1, d), Vector3(ox + w * 0.5, 1.9, 0), wall_m)
@@ -1179,11 +1190,17 @@ func _build_room(idx: int) -> void:
 		add_child(fg)
 		flare_pick = fg
 	room_obj[idx] = r["obj"]
-	if idx < 4:
-		room_wps[idx].append(Vector3(ox, 1.6, r["doorz"] + 3.5))
-		room_wps[idx].append(Vector3(ox - w * 0.25, 1.6, 0))
-		room_wps[idx].append(Vector3(ox + w * 0.25, 1.6, 0))
-		room_wps[idx].append(Vector3(ox, 1.6, d * 0.3))
+	room_wps[idx].clear()
+	if idx == 0:
+		room_wps[0] = [Vector3(ox, 1.6, -10.4), Vector3(ox - 9.0, 1.6, -8.4), Vector3(ox - 4.0, 1.6, -8.8), Vector3(ox, 1.6, -10.2), Vector3(ox, 1.6, -6.0), Vector3(ox, 1.6, 0.0), Vector3(ox - 3.2, 1.6, 5.0), Vector3(ox - 9.6, 1.6, 5.0), Vector3(ox - 3.2, 1.6, 5.0), Vector3(ox, 1.6, 2.0), Vector3(ox + 3.2, 1.6, -1.0), Vector3(ox + 9.6, 1.6, -1.0), Vector3(ox + 3.2, 1.6, -1.0), Vector3(ox, 1.6, 8.0)]
+	elif idx == 1:
+		room_wps[1] = [Vector3(ox, 1.6, -6.2), Vector3(ox, 1.6, 0.0), Vector3(ox, 1.6, 4.2), Vector3(ox - 2.8, 1.6, 5.5), Vector3(ox - 7.6, 1.6, 5.5), Vector3(ox - 8.6, 1.6, -8.6), Vector3(ox - 7.2, 1.6, 6.0), Vector3(ox - 2.8, 1.6, 5.5), Vector3(ox + 2.8, 1.6, 5.5), Vector3(ox + 6.8, 1.6, 5.5), Vector3(ox + 2.8, 1.6, 5.5), Vector3(ox + 1.2, 1.6, 1.0)]
+	elif idx == 2:
+		room_wps[2] = [Vector3(ox, 1.6, -3.0), Vector3(ox, 1.6, 0.0), Vector3(ox - 5.6, 1.6, 0.0), Vector3(ox, 1.6, 0.0), Vector3(ox + 2.2, 1.6, 2.2), Vector3(ox + 5.6, 1.6, 0.0), Vector3(ox, 1.6, 0.0), Vector3(ox, 1.6, -2.2)]
+	elif idx == 3:
+		room_wps[3] = [Vector3(ox, 1.6, -2.2), Vector3(ox - 3.6, 1.6, -1.0), Vector3(ox - 1.6, 1.6, 1.8), Vector3(ox + 1.8, 1.6, 3.4), Vector3(ox + 4.6, 1.6, 3.0), Vector3(ox + 4.2, 1.6, -3.6), Vector3(ox + 6.2, 1.6, -4.2)]
+	else:
+		room_wps[4] = [Vector3(ox, 1.6, 1.0), Vector3(ox, 1.6, -1.2), Vector3(ox + 2.6, 1.6, 1.2)]
 
 func _shelf(pos: Vector3, size: Vector3, wood: Material, rng: RandomNumberGenerator) -> void:
 	prop(size, pos, wood)
@@ -1232,10 +1249,28 @@ func _build_books() -> void:
 func _build_library(ox: float) -> void:
 	var wall_m := mat(Color(0.6, 0.56, 0.47), 0.95)
 	var wood := mat(Color(0.26, 0.17, 0.1), 0.8, "wood_c.jpg", Vector3(2, 2, 2), "wood_n.jpg")
-	solid(Vector3(0.4, 3.2, 6), Vector3(ox - 6, 1.6, -4.0), wall_m)
-	solid(Vector3(0.4, 3.2, 8), Vector3(ox + 6, 1.6, 4), wall_m)
-	solid(Vector3(8, 3.2, 0.4), Vector3(ox - 9, 1.6, 5), wall_m)
-	solid(Vector3(7, 3.2, 0.4), Vector3(ox + 9, 1.6, -4), wall_m)
+	var trim := mat(Color(0.3, 0.22, 0.14), 0.8, "wood_c.jpg", Vector3(1, 1, 1), "wood_n.jpg")
+	# entrance foyer wall at z=-6 with a 3 m cased opening
+	solid(Vector3(11.6, 4.1, 0.36), Vector3(ox - 8.2, 2.05, -6.0), wall_m)
+	solid(Vector3(11.6, 4.1, 0.36), Vector3(ox + 8.2, 2.05, -6.0), wall_m)
+	solid(Vector3(4.8, 0.85, 0.36), Vector3(ox, 3.675, -6.0), wall_m)
+	prop(Vector3(0.24, 3.4, 0.5), Vector3(ox - 2.4, 1.7, -6.0), trim)
+	prop(Vector3(0.24, 3.4, 0.5), Vector3(ox + 2.4, 1.7, -6.0), trim)
+	prop(Vector3(5.04, 0.26, 0.52), Vector3(ox, 3.3, -6.0), trim)
+	# west reading room wall x=-6.5 with a doorway at z=5
+	solid(Vector3(0.36, 4.1, 9.8), Vector3(ox - 6.5, 2.05, -1.1), wall_m)
+	solid(Vector3(0.36, 4.1, 7.7), Vector3(ox - 6.5, 2.05, 10.15), wall_m)
+	solid(Vector3(0.36, 0.85, 2.5), Vector3(ox - 6.5, 3.675, 5.0), wall_m)
+	prop(Vector3(0.5, 3.4, 0.24), Vector3(ox - 6.5, 1.7, 3.75), trim)
+	prop(Vector3(0.5, 3.4, 0.24), Vector3(ox - 6.5, 1.7, 6.25), trim)
+	prop(Vector3(0.52, 0.26, 2.74), Vector3(ox - 6.5, 3.3, 5.0), trim)
+	# east archive wall x=+6.8 with a doorway at z=-1
+	solid(Vector3(0.36, 4.1, 3.8), Vector3(ox + 6.8, 2.05, -4.1), wall_m)
+	solid(Vector3(0.36, 4.1, 13.7), Vector3(ox + 6.8, 2.05, 7.15), wall_m)
+	solid(Vector3(0.36, 0.85, 2.5), Vector3(ox + 6.8, 3.675, -1.0), wall_m)
+	prop(Vector3(0.5, 3.4, 0.24), Vector3(ox + 6.8, 1.7, -2.25), trim)
+	prop(Vector3(0.5, 3.4, 0.24), Vector3(ox + 6.8, 1.7, 0.25), trim)
+	prop(Vector3(0.52, 0.26, 2.74), Vector3(ox + 6.8, 3.3, -1.0), trim)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	for z in [-9.0, -3.0, 3.0, 9.0]:
@@ -1269,6 +1304,10 @@ func _build_cellar(ox: float) -> void:
 	for px in [-4.0, 4.0]:
 		for pz in [-4.0, 4.0]:
 			solid(Vector3(1.3, 3.6, 1.3), Vector3(ox + px, 1.8, pz), pillar_m)
+	for sxw in [-4.0, 4.0]:
+		solid(Vector3(0.36, 3.4, 13.8), Vector3(ox + sxw, 1.7, -3.1), pillar_m)
+		solid(Vector3(0.36, 3.4, 3.6), Vector3(ox + sxw, 1.7, 8.2), pillar_m)
+		solid(Vector3(0.36, 0.8, 2.8), Vector3(ox + sxw, 3.0, 5.5), pillar_m)
 	lamp(1, Vector3(ox - 5.5, 2.9, 5.5), Color(1.0, 0.62, 0.35), 1.3, 9.0)
 	lamp(1, Vector3(ox + 5.5, 2.9, -5.5), Color(1.0, 0.62, 0.35), 1.3, 9.0)
 	_wardrobe(1, Vector3(ox - 8.5, 0, 7.0), 90.0)
@@ -1294,6 +1333,10 @@ func _build_attic(ox: float) -> void:
 	for px in [-5.0, 5.0]:
 		for pz in [-2.5, 2.5]:
 			solid(Vector3(0.4, 3.2, 0.4), Vector3(ox + px, 1.6, pz), beam)
+	for sxw in [-3.6, 3.6]:
+		solid(Vector3(0.3, 2.7, 5.6), Vector3(ox + sxw, 1.35, -4.2), beam)
+		solid(Vector3(0.3, 2.7, 5.6), Vector3(ox + sxw, 1.35, 4.2), beam)
+		solid(Vector3(0.3, 0.6, 2.8), Vector3(ox + sxw, 2.6, 0.0), beam)
 	lamp(2, Vector3(ox - 4.5, 2.7, 0), Color(1.0, 0.86, 0.72), 1.0, 9.0)
 	lamp(2, Vector3(ox + 4.5, 2.7, 0), Color(1.0, 0.86, 0.72), 1.0, 9.0)
 	_wardrobe(2, Vector3(ox - 8.2, 0, 4), 90.0)
@@ -1917,7 +1960,7 @@ func _player() -> void:
 	torch = SpotLight3D.new()
 	torch.position = Vector3(0.12, -0.16, -0.47)
 	torch.light_color = Color(1.0, 0.94, 0.82)
-	torch.light_energy = 5.4
+	torch.light_energy = 4.6
 	torch.spot_range = 38.0
 	torch.spot_angle = 42.0
 	torch.spot_attenuation = 0.55
