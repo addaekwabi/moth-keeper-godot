@@ -111,6 +111,10 @@ var card_a := 0.0:
 var q_hold := false
 var play_mode := false
 var card_tw: Tween
+var reveal_t := 0.0
+var intro_bar: ProgressBar
+var intro_go: Button
+var intro_tw: Tween
 var bot_i := 0
 var bot_stuck_t := 0.0
 var bot_last_pos := Vector3.ZERO
@@ -2612,7 +2616,7 @@ func _ui() -> void:
 	retry.text = "TRY AGAIN"
 	retry.custom_minimum_size = Vector2(340, 68)
 	retry.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	retry.add_theme_font_size_override("font_size", 24)
+	_style_btn(retry, 24, true)
 	retry.pressed.connect(_end_button)
 	end_btn = retry
 	ebox.add_child(retry)
@@ -2648,9 +2652,33 @@ func _ui() -> void:
 	gobtn.text = "GO IN"
 	gobtn.custom_minimum_size = Vector2(320, 72)
 	gobtn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	gobtn.add_theme_font_size_override("font_size", 26)
+	_style_btn(gobtn, 26, true)
 	gobtn.pressed.connect(_begin_intro)
 	ibox.add_child(gobtn)
+	intro_go = gobtn
+	intro_go.visible = false
+	var ibar_bg := StyleBoxFlat.new()
+	ibar_bg.bg_color = Color(0.1, 0.09, 0.1, 0.95)
+	ibar_bg.set_corner_radius_all(6)
+	ibar_bg.border_color = Color(0.45, 0.36, 0.25, 0.9)
+	ibar_bg.set_border_width_all(1)
+	var ibar_fill := StyleBoxFlat.new()
+	ibar_fill.bg_color = Color(0.86, 0.62, 0.3, 1.0)
+	ibar_fill.set_corner_radius_all(6)
+	intro_bar = ProgressBar.new()
+	intro_bar.show_percentage = false
+	intro_bar.custom_minimum_size = Vector2(560, 12)
+	intro_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	intro_bar.add_theme_stylebox_override("background", ibar_bg)
+	intro_bar.add_theme_stylebox_override("fill", ibar_fill)
+	intro_bar.value = 0.0
+	ibox.add_child(intro_bar)
+	var iload := Label.new()
+	iload.text = "LOADING THE HOUSE..."
+	iload.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	iload.add_theme_font_size_override("font_size", 14)
+	iload.add_theme_color_override("font_color", Color(0.62, 0.56, 0.46))
+	ibox.add_child(iload)
 	intro_layer.visible = false
 	menu_layer = CanvasLayer.new()
 	menu_layer.layer = 14
@@ -2703,12 +2731,44 @@ func _ui() -> void:
 	_build_settings_ui()
 	_build_trans_ui()
 
+func _btn_box(bg: Color, edge: Color, ew: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(14)
+	sb.border_color = edge
+	sb.set_border_width_all(ew)
+	sb.content_margin_left = 36.0
+	sb.content_margin_right = 36.0
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 4)
+	return sb
+
+func _style_btn(b: Button, fs: int, primary := false) -> void:
+	b.add_theme_font_size_override("font_size", fs)
+	b.add_theme_color_override("font_color", Color(0.98, 0.94, 0.86) if primary else Color(0.9, 0.85, 0.76))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 0.97, 0.9))
+	b.add_theme_color_override("font_pressed_color", Color(0.92, 0.7, 0.4))
+	b.add_theme_color_override("font_focus_color", Color(1.0, 0.97, 0.9))
+	if primary:
+		b.add_theme_stylebox_override("normal", _btn_box(Color(0.5, 0.33, 0.14, 0.96), Color(0.86, 0.66, 0.36, 1.0), 2))
+		b.add_theme_stylebox_override("hover", _btn_box(Color(0.62, 0.42, 0.18, 0.98), Color(1.0, 0.82, 0.5, 1.0), 2))
+		b.add_theme_stylebox_override("pressed", _btn_box(Color(0.38, 0.25, 0.1, 1.0), Color(0.86, 0.66, 0.36, 1.0), 2))
+	else:
+		b.add_theme_stylebox_override("normal", _btn_box(Color(0.09, 0.085, 0.11, 0.88), Color(0.4, 0.34, 0.3, 0.9), 1))
+		b.add_theme_stylebox_override("hover", _btn_box(Color(0.16, 0.14, 0.16, 0.95), Color(0.86, 0.66, 0.36, 0.95), 1))
+		b.add_theme_stylebox_override("pressed", _btn_box(Color(0.22, 0.17, 0.1, 0.98), Color(0.86, 0.66, 0.36, 1.0), 1))
+	if primary:
+		b.add_theme_stylebox_override("focus", _btn_box(Color(0.62, 0.42, 0.18, 0.98), Color(1.0, 0.82, 0.5, 1.0), 2))
+	else:
+		b.add_theme_stylebox_override("focus", _btn_box(Color(0.16, 0.14, 0.16, 0.95), Color(0.86, 0.66, 0.36, 0.95), 1))
+
 func _menu_button(txt: String, parent: Control, fs: int) -> Button:
 	var b := Button.new()
 	b.text = txt
 	b.custom_minimum_size = Vector2(360, 64)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	b.add_theme_font_size_override("font_size", fs)
+	_style_btn(b, fs, fs >= 28)
 	parent.add_child(b)
 	return b
 
@@ -2993,6 +3053,18 @@ func _start_game() -> void:
 	battery = 100.0
 	obj_label.text = "Go to the house on Alder Row"
 	intro_layer.visible = true
+	if intro_bar != null:
+		intro_bar.value = 0.0
+	if intro_go != null:
+		intro_go.visible = false
+	if intro_tw != null and intro_tw.is_valid():
+		intro_tw.kill()
+	intro_tw = create_tween()
+	intro_tw.tween_property(intro_bar, "value", 100.0, 1.1).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	intro_tw.tween_callback(func() -> void:
+		if intro_go != null:
+			intro_go.visible = true
+			intro_go.grab_focus())
 	if not OS.has_feature("mobile"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -3014,6 +3086,8 @@ func _enter_chapter(i: int) -> void:
 		world_env.background_color = Color(0.01, 0.01, 0.02)
 	if moth != null:
 		moth.visible = true
+	if hud != null:
+		hud.visible = true
 	state = "playing"
 	chapter = i
 	var r = RM[i]
@@ -3039,7 +3113,9 @@ func _enter_chapter(i: int) -> void:
 		_boost_power()
 	if heart.stream != null and not heart.playing:
 		heart.play()
-	moth.position = Vector3(ox - float(r["w"]) * 0.25, 2.2, -d * 0.25)
+	moth.position = Vector3(ox + 0.5, 2.05, d * 0.5 - minf(7.5, d * 0.55))
+	reveal_t = 4.5
+	moth.look_at(Vector3(ox, 1.7, d * 0.5 - 0.5), Vector3.UP)
 	mstate = "patrol"
 	wpi = 0
 	waypoints = room_wps[i]
@@ -3767,6 +3843,8 @@ func _process(delta: float) -> void:
 		if trans_t >= 1.5:
 			trans_layer.visible = false
 			state = "playing"
+			if hud != null:
+				hud.visible = true
 		return
 	if Input.is_joy_button_pressed(0, JOY_BUTTON_START):
 		if not _start_latched:
@@ -4054,6 +4132,8 @@ func _alt_tick() -> void:
 			alt_anim.play(want)
 
 func _ai(delta: float, moving: bool, sprinting: bool) -> void:
+	if reveal_t > 0.0:
+		reveal_t -= delta
 	var ppos: Vector3 = player.global_position + Vector3(0, 1.3, 0)
 	var mpos: Vector3 = moth.position
 	var to_p: Vector3 = ppos - mpos
@@ -4093,7 +4173,7 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 		glow.light_energy = 0.5
 		return
 	var fwd: Vector3 = -cam.global_transform.basis.z
-	if torch_on and not hiding and dist > 2.5 and dist < 18.0 and fwd.dot((mpos - cam.global_position).normalized()) > 0.9:
+	if reveal_t <= 0.0 and torch_on and not hiding and dist > 2.5 and dist < 9.0 and fwd.dot((mpos - cam.global_position).normalized()) > 0.9:
 		flee_t = 2.2
 		_speak("v5", false)
 		if spoken.has("v5"):
@@ -4119,6 +4199,11 @@ func _ai(delta: float, moving: bool, sprinting: bool) -> void:
 			mstate = "chase"
 	else:
 		mstate = "patrol"
+		if reveal_t > 0.0:
+			if Vector2(to_p.x, to_p.z).length() > 0.3:
+				moth.look_at(Vector3(player.global_position.x, 1.75, player.global_position.z), Vector3.UP)
+			glow.light_energy = 1.0
+			return
 		if waypoints.size() > 0:
 			var wpt: Vector3 = waypoints[wpi]
 			var dir3: Vector3 = wpt - moth.position
