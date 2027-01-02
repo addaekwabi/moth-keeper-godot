@@ -4791,7 +4791,10 @@ func _build_web_mansion(bx: float) -> void:
 						openz = (not vc) and (not vd)
 					_wh_wall(Vector3(bx2, f * H + H * 0.5, bz2), 8.0, 0.3, false, openz, ext, wall_m, trim_m, win_m)
 	# roofs, atrium ceiling, stair, columns, gallery balustrade
-	prop(Vector3(44, 0.3, 44), Vector3(bx, 9.15, 0), trim_m)
+	prop(Vector3(44, 0.3, 44), Vector3(bx + 4.0, 9.15, 4.0), trim_m)
+	prop(Vector3(42, 0.1, 42), Vector3(bx + 4.0, 8.96, 4.0), mat(Color(0.7, 0.65, 0.56), 0.95))
+	for hl in [[4.0, 1.0], [4.0, 12.0], [12.0, 16.0], [-4.0, 16.0]]:
+		wh_light(Vector3(bx + float(hl[0]), 7.4, float(hl[1])), 3.0, 22.0, Color(1.0, 0.84, 0.64))
 	for j in range(5):
 		for i in range(5):
 			var ccx := bx + (-16.0 + i * 8.0 + 4.0)
@@ -4865,8 +4868,8 @@ func _house_run() -> void:
 	if moth != null:
 		moth.visible = false
 	if world_env != null:
-		world_env.fog_density = 0.004
-		world_env.ambient_light_energy = 0.62
+		world_env.fog_density = 0.003
+		world_env.ambient_light_energy = 0.8
 	hud.visible = false
 	torch_on = false
 	if torch != null:
@@ -4978,8 +4981,8 @@ func _walk_run() -> void:
 	if moth != null:
 		moth.visible = false
 	if world_env != null:
-		world_env.fog_density = 0.004
-		world_env.ambient_light_energy = 0.62
+		world_env.fog_density = 0.003
+		world_env.ambient_light_energy = 0.8
 	hud.visible = false
 	torch_on = false
 	if torch != null:
