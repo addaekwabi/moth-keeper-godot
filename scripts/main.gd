@@ -4871,6 +4871,10 @@ func _house_run() -> void:
 	torch_on = false
 	if torch != null:
 		torch.visible = false
+	if cam != null:
+		for c in cam.find_children("*", "", true, false):
+			if c is MeshInstance3D or c is OmniLight3D or c is SpotLight3D:
+				(c as Node3D).visible = false
 	var ar_h = get_node_or_null("/root/Arms")
 	if ar_h != null and "inst" in ar_h and ar_h.inst != null:
 		ar_h.inst.visible = false
@@ -4980,6 +4984,10 @@ func _walk_run() -> void:
 	torch_on = false
 	if torch != null:
 		torch.visible = false
+	if cam != null:
+		for c in cam.find_children("*", "", true, false):
+			if c is MeshInstance3D or c is OmniLight3D or c is SpotLight3D:
+				(c as Node3D).visible = false
 	var ar_w = get_node_or_null("/root/Arms")
 	if ar_w != null and "inst" in ar_w and ar_w.inst != null:
 		ar_w.inst.visible = false
