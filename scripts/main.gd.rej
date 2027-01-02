@@ -1,20 +1,37 @@
---- scripts/main.gd	2027-01-02 01:14:06.521713052 +0000
-+++ scripts/main.gd	2027-01-02 01:14:06.521713052 +0000
-@@ -1021,6 +1021,9 @@
- 		_cc0("bed", Vector3(ox + w * 0.5 - 1.55, 0.0, 1.6), -PI * 0.5)
- 		_cc0("nightstand", Vector3(ox + w * 0.5 - 0.55, 0.0, 3.6), -PI * 0.5)
- 		_cc0("lantern", Vector3(ox - w * 0.5 + 1.2, 0.86, 3.0), 0.0)
-+		_cc0("dresser", Vector3(ox - 3.0, 0.0, -0.3), 0.0)
-+		_cc0("table", Vector3(ox - 3.4, 0.0, 3.3), 0.3)
-+		_cc0("stool", Vector3(ox + 0.4, 0.0, 3.6), 0.0)
- 	elif idx == 3:
- 		_cc0("fridge", Vector3(ox - w * 0.5 + 0.6, 0.0, -3.4), PI * 0.5)
- 		_cc0("range_cooker", Vector3(ox - w * 0.5 + 0.6, 0.0, -1.6), PI * 0.5)
-@@ -1031,6 +1034,7 @@
- 		_cc0("bath", Vector3(ox - w * 0.5 + 0.95, 0.0, 2.3), PI * 0.5)
- 		_cc0("vanity", Vector3(ox + w * 0.5 - 0.45, 0.0, -2.4), -PI * 0.5)
- 		_cc0("washstand", Vector3(ox + w * 0.5 - 0.4, 0.0, 2.5), -PI * 0.5)
-+		_cc0("stool", Vector3(ox + 0.8, 0.0, 1.4), 0.0)
- 	print("MK_CC0_PROPS total=" + str(cc0_count + cc0_missing) + " missing=" + str(cc0_missing))
+--- scripts/main.gd	2027-01-02 03:17:48.335682882 +0000
++++ scripts/main.gd	2027-01-02 03:17:48.335682882 +0000
+@@ -110,6 +110,7 @@
+ 			card_sub.modulate.a = v
+ var q_hold := false
+ var play_mode := false
++var card_tw: Tween
+ var bot_i := 0
+ var bot_stuck_t := 0.0
+ var bot_last_pos := Vector3.ZERO
+@@ -2055,10 +2056,12 @@
+ 		return
+ 	card_title.text = t1
+ 	card_sub.text = t2
+-	var tw := create_tween()
+-	tw.tween_property(self, "card_a", 1.0, 0.45)
+-	tw.tween_interval(1.6)
+-	tw.tween_property(self, "card_a", 0.0, 0.7)
++	if card_tw != null and card_tw.is_valid():
++		card_tw.kill()
++	card_tw = create_tween()
++	card_tw.tween_property(self, "card_a", 1.0, 0.45)
++	card_tw.tween_interval(1.6)
++	card_tw.tween_property(self, "card_a", 0.0, 0.7)
  
- func _dress(idx: int, ox: float, w: float, d: float) -> void:
+ func _wing_tex(fore: bool) -> ImageTexture:
+ 	var n := 128
+@@ -2903,6 +2906,9 @@
+ 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+ 
+ func _auto_resume(rc: int) -> void:
++	if card_tw != null and card_tw.is_valid():
++		card_tw.kill()
++	card_a = 0.0
+ 	menu_layer.visible = false
+ 	intro_layer.visible = false
+ 	if hud != null:
