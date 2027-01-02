@@ -1326,14 +1326,14 @@ func _build_kitchen(ox: float) -> void:
 	room_nodes[3] = {"node": pn, "pos": pn.position}
 
 func _build_bath(ox: float) -> void:
-	lamp(4, Vector3(ox, 2.7, 0.6), Color(0.85, 0.92, 1.0), 1.0, 7.5)
+	lamp(4, Vector3(ox, 2.7, 0.6), Color(0.85, 0.92, 1.0), 0.62, 7.5)
 	_wardrobe(4, Vector3(ox - 4.1, 0, 2.2), 90.0)
 	mdl("bathtub", Vector3(ox - 1.8, 0, -3.2), 1.8)
 	mdl("shower", Vector3(ox - 0.2, 0, -3.3), 1.2)
 	mdl("toilet", Vector3(ox + 3.4, 0, -3.2), 0.9)
 	mdl("bathroomSink", Vector3(ox + 4.3, 0, 0.8), 0.9)
 	mdl("bathroomMirror", Vector3(ox + 4.7, 1.4, 0.8), 0.9)
-	var wm := emit_mat(Color(0.28, 0.38, 0.52), Color(0.3, 0.45, 0.7), 0.5, 0.3)
+	var wm := emit_mat(Color(0.2, 0.28, 0.4), Color(0.22, 0.34, 0.55), 0.32, 0.3)
 	var wn := Node3D.new()
 	wn.position = Vector3(ox, 1.8, -3.6)
 	add_child(wn)
