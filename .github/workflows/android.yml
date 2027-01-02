@@ -17,12 +17,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply pending source patch
         run: |
-          curl -fsSL -o patch79.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch79.zip" && unzip -o -q patch79.zip scripts.patch || true
+          curl -fsSL -o patch80.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch80.zip" && unzip -o -q patch80.zip scripts.patch || true
           if [ -f scripts.patch ]; then
             patch -p1 --forward < scripts.patch || true
             rm -f scripts.patch
             sha256sum scripts/main.gd scripts/arms.gd
-            echo "656019cf65982c79ea8f92150aa6504bc6ca09174ced163362680c9b09205059  scripts/main.gd" | sha256sum -c -
+            echo "b09f510136bd61c3572214f6422567b1294e52b364ff230a2d18fb2cddab8ef1  scripts/main.gd" | sha256sum -c -
             echo "56e607565724fff4f00189bfc0c1cafb6ae71cbb48094b963b5891a1c1d0d18d  scripts/arms.gd" | sha256sum -c -
             git add -A
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Apply source patch [skip ci]" || true
@@ -115,6 +115,16 @@ jobs:
           grep -E "MK_HOUSE|MK_SHOT|SCRIPT ERROR|Parse Error|Invalid" house.log | head -30 || true
           tail -12 house.log || true
           ls -la shots/house_*.png || true
+      - name: Record house walkthrough video (software GL)
+        continue-on-error: true
+        run: |
+          mkdir -p movie shots && chmod 777 movie shots
+          docker run --rm -v "$PWD":/project -w /project -e LIBGL_ALWAYS_SOFTWARE=1 barichello/godot-ci:4.3 bash -c "apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 ffmpeg >/dev/null 2>&1; timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-driver opengl3 --path . --resolution 1280x720 --fixed-fps 20 --write-movie movie/walk.avi -- --walk" > walk.log 2>&1 || true
+          grep -E "MK_WALK|SCRIPT ERROR|Parse Error" walk.log | head -10 || true
+          tail -8 walk.log || true
+          ls -la movie || true
+          docker run --rm -v "$PWD":/project -w /project barichello/godot-ci:4.3 bash -c "ffmpeg -y -loglevel error -i movie/walk.avi -c:v libx264 -preset veryfast -crf 24 -pix_fmt yuv420p -movflags +faststart shots/house_walk.mp4" || true
+          ls -la shots/house_walk.mp4 || true
       - name: Moth clean pose test (software GL)
         continue-on-error: true
         run: |
