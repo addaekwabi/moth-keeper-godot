@@ -725,6 +725,8 @@ func _movie_tick(delta: float) -> void:
 			hud.visible = true
 		torch.visible = true
 		print("MK_MOVIE_HUD hud=" + str(hud.visible) + " torch=" + str(torch.visible) + " state=" + str(state))
+	if state == "play" and hud != null and not hud.visible:
+		hud.visible = true
 		player.position = Vector3(0.0, 0.3, 10.0)
 		yaw = 0.0
 		pitch = -0.05
@@ -4762,6 +4764,8 @@ func _build_web_mansion(bx: float) -> void:
 						openz = not (vc and vd)
 					else:
 						openz = (not vc) and (not vd)
+						if k == 1 and n == 2:
+							openz = true
 					_wh_wall(Vector3(bx2, f * H + H * 0.5, bz2), 8.0, 0.3, false, openz, ext, wall_m, trim_m, win_m)
 	_wh_furnish(bx)
 	# roofs, atrium ceiling, stair, columns, gallery balustrade
@@ -4786,6 +4790,8 @@ func _build_web_mansion(bx: float) -> void:
 		prop(Vector3(0.3, sy - 0.05, 0.4), Vector3(ocx - 1.85, (sy - 0.05) * 0.5, sz), trim_m)
 		prop(Vector3(0.3, sy - 0.05, 0.4), Vector3(ocx + 1.85, (sy - 0.05) * 0.5, sz), trim_m)
 	solid(Vector3(4.2, 0.25, 2.4), Vector3(ocx, H - 0.125, -7.3), tread_m)
+	prop(Vector3(0.2, 8.8, 10.6), Vector3(ocx - 2.15, 4.4, -3.2), wall_m)
+	prop(Vector3(0.2, 8.8, 10.6), Vector3(ocx + 2.15, 4.4, -3.2), wall_m)
 	prop(Vector3(4.3, 1.05, 0.14), Vector3(ocx, H + 0.52, -8.45), gold_m)
 	for cxs in [-9.0, 9.0]:
 		for czs in [11.0, 16.0, 21.0]:
@@ -4803,7 +4809,7 @@ func _build_web_mansion(bx: float) -> void:
 		var mzz: float = (z1 + z2) * 0.5
 		var hor: bool = absf(dx) > absf(dz)
 		prop(Vector3(L if hor else 0.12, 0.1, 0.12 if hor else L), Vector3(bx + 4.0 + mxx, 5.55, mzz + 4.0), gold_m)
-		prop(Vector3(L if hor else 0.16, 0.24, 0.16 if hor else L), Vector3(bx + 4.0 + mxx, 4.42, mzz + 4.0), trim_m)
+		prop(Vector3(L if hor else 0.16, 0.24, 0.16 if hor else L), Vector3(bx + 4.0 + mxx, 4.42, mzz + 4.0), mat(Color(0.82, 0.8, 0.74), 0.6))
 	prop(Vector3(1.8, 0.02, 21.0), Vector3(bx + 4.0, 0.06, 12.5), red_m)
 
 func _wh_wall(pos: Vector3, length: float, th: float, along_x: bool, doorway: bool, exterior: bool, wm: Material, tm: Material, winm: Material) -> void:
@@ -4820,7 +4826,7 @@ func _wh_wall(pos: Vector3, length: float, th: float, along_x: bool, doorway: bo
 			prop(Vector3(0.055, 1.82, 0.08) if along_x else Vector3(0.08, 1.82, 0.055), wp + wnrm * 0.06, tm)
 			prop(Vector3(1.74, 0.055, 0.08) if along_x else Vector3(0.08, 0.055, 1.74), wp + wnrm * 0.06, tm)
 		return
-	var gw := 1.9
+	var gw := 2.6
 	var seg: float = (length - gw) * 0.5
 	for sgn in [-1.0, 1.0]:
 		var off: float = sgn * (gw * 0.5 + seg * 0.5)
@@ -4920,7 +4926,7 @@ func _house_run() -> void:
 
 # ==== continuous cinematic walkthrough of the new two-storey house (recorded with --write-movie) ====
 var walk_path: Array = [
-	[4.0, -19.5, 1.75, 4.0, -12.0, 0.0],
+	[4.0, -24.0, 1.75, 4.0, -12.0, 1.2],
 	[4.0, -13.0, 1.75, 4.0, -4.0, 0.0],
 	[4.0, -3.0, 1.75, 4.0, 6.0, 0.0],
 	[4.0, 6.5, 1.75, 0.0, 10.0, 0.0],
@@ -4984,9 +4990,21 @@ func _walk_run() -> void:
 	msg_t = 0.0
 	cam.fov = 76.0
 	state = "paused"
-	cam.fov = 76.0
+	hud.visible = true
+	hud.modulate.a = 1.0
+	print("MK_WALK_HUD_START hud=" + str(hud.visible) + " obj=" + str(obj_label.visible))
 	await _shot_wait(6)
 	var frames := 0
+	var clips := 0
+	var qcap := CapsuleShape3D.new()
+	qcap.radius = 0.34
+	qcap.height = 1.5
+	var qp := PhysicsShapeQueryParameters3D.new()
+	qp.shape = qcap
+	qp.exclude = [player.get_rid()]
+	var space := get_world_3d().direct_space_state
+	var cur_px: float = float(walk_path[0][0])
+	var cur_pz: float = float(walk_path[0][1])
 	for i in range(walk_path.size() - 1):
 		var a: Array = walk_path[i]
 		var b: Array = walk_path[i + 1]
@@ -5001,6 +5019,10 @@ func _walk_run() -> void:
 			var dt := get_process_delta_time()
 			tt += dt
 			frames += 1
+			if not hud.visible:
+				hud.visible = true
+			if frames % 60 == 0:
+				print("MK_WALK_HUD frame=" + str(frames) + " hud=" + str(hud.visible) + " alpha=" + str(hud.modulate.a) + " obj=" + str(obj_label.visible))
 			var k: float = clampf(tt / dur, 0.0, 1.0)
 			var ks: float = k * k * (3.0 - 2.0 * k)
 			var px: float = lerpf(float(a[0]), float(b[0]), ks)
@@ -5008,6 +5030,25 @@ func _walk_run() -> void:
 			var pe: float = lerpf(float(a[2]), float(b[2]), ks)
 			var lx: float = lerpf(float(a[3]), float(b[3]), ks)
 			var lz: float = lerpf(float(a[4]), float(b[4]), ks)
+			var tpx: float = bx + px
+			var qy: float = pe - 1.62
+			qp.transform = Transform3D(Basis(), Vector3(tpx, qy + 0.95, pz))
+			var hit: Array = space.intersect_shape(qp, 1)
+			if hit.size() > 0:
+				clips += 1
+				qp.transform = Transform3D(Basis(), Vector3(tpx, qy + 0.95, cur_pz))
+				var hitx: Array = space.intersect_shape(qp, 1)
+				qp.transform = Transform3D(Basis(), Vector3(cur_px, qy + 0.95, pz))
+				var hitz: Array = space.intersect_shape(qp, 1)
+				if hitx.size() == 0:
+					pz = cur_pz
+				elif hitz.size() == 0:
+					px = cur_px
+				else:
+					px = cur_px
+					pz = cur_pz
+			cur_px = px
+			cur_pz = pz
 			player.position = Vector3(bx + px, pe - 1.62, pz)
 			var ddx: float = lx - px
 			var ddz: float = lz - pz
@@ -5022,7 +5063,7 @@ func _walk_run() -> void:
 				await get_tree().process_frame
 				ht += get_process_delta_time()
 				frames += 1
-	print("MK_WALK done frames=" + str(frames))
+	print("MK_WALK done frames=" + str(frames) + " clips=" + str(clips) + " hud=" + str(hud.visible))
 	get_tree().quit()
 
 
@@ -5041,15 +5082,14 @@ func _attach_fp_arms() -> void:
 		return
 	cam.add_child(nd)
 	nd.position = Vector3.ZERO
-	nd.rotation = Vector3.ZERO
+	nd.rotation = Vector3(0.0, PI, 0.0)
 	var bb: AABB = _aabb(nd, Transform3D.IDENTITY)
 	var md: float = maxf(bb.size.x, maxf(bb.size.y, bb.size.z))
 	var sc: float = 1.0
 	if md > 0.0001:
-		sc = 0.62 / md
+		sc = 0.52 / md
 	nd.scale = Vector3(sc, sc, sc)
-	var c: Vector3 = bb.get_center() * sc
-	nd.position = Vector3(-c.x, -0.36 - bb.position.y * sc, -0.46 - c.z)
+	nd.position = Vector3(0.0, -0.33, -0.10)
 	for mc in nd.find_children("*", "MeshInstance3D", true, false):
 		(mc as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fp_arms = nd
