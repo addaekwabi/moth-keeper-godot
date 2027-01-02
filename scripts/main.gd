@@ -179,6 +179,7 @@ var smoke_hide := false
 var shot_mode := false
 var movie_mode := false
 var house_mode := false
+var walk_mode := false
 var mothclean_mode := false
 var movie_t := 0.0
 var movie_done := {}
@@ -295,6 +296,10 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("--house"):
 		house_mode = true
 		_house_run()
+		return
+	if OS.get_cmdline_user_args().has("--walk"):
+		walk_mode = true
+		_walk_run()
 		return
 	if smoke_mode or play_mode:
 		_ensure_alt()
@@ -4750,29 +4755,41 @@ func _build_web_mansion(bx: float) -> void:
 				elif nm == "Closet":
 					solid(Vector3(1.6, 2.4, 0.6), Vector3(cx - 2.6, f * H + 1.2, cz + 3.4), trim_m)
 					solid(Vector3(1.6, 2.4, 0.6), Vector3(cx + 2.6, f * H + 1.2, cz + 3.4), trim_m)
-	# walls on grid lines; doorways between two real rooms
+	# walls on grid lines; doorways between rooms, archways onto the ground-floor hall void
 	for f in range(2):
 		for k in range(6):
 			var ext := k == 0 or k == 5
 			for n in range(5):
-				# wall along X at z = -16 + k*8, segment x span of cell i=n
 				var ax := bx + (-16.0 + n * 8.0 + 4.0)
 				var az := -16.0 + k * 8.0
-				var openx := false
-				if not ext:
-					openx = (not wh_atr(n, k - 1)) and (not wh_atr(n, k))
-					if f == 1 and (WH_PLAN1[(k - 1) * 5 + n] == "" or WH_PLAN1[k * 5 + n] == ""):
-						openx = false
-				_wh_wall(Vector3(ax, f * H + H * 0.5, az), 8.0, 0.3, true, openx, ext and f >= 0, wall_m, trim_m, win_m)
-				# wall along Z at x = -16 + k*8, segment z span of cell j=n
+				var va: bool = wh_atr(n, k - 1) if not ext else false
+				var vb: bool = wh_atr(n, k) if not ext else false
+				if (not ext) and va and vb:
+					pass
+				else:
+					var openx := false
+					if ext:
+						openx = f == 0 and k == 0 and n == 2
+					elif f == 0:
+						openx = not (va and vb)
+					else:
+						openx = (not va) and (not vb)
+					_wh_wall(Vector3(ax, f * H + H * 0.5, az), 8.0, 0.3, true, openx, ext, wall_m, trim_m, win_m)
 				var bx2 := bx + (-16.0 + k * 8.0)
 				var bz2 := -16.0 + n * 8.0 + 4.0
-				var openz := false
-				if not ext:
-					openz = (not wh_atr(k - 1, n)) and (not wh_atr(k, n))
-					if f == 1 and (WH_PLAN1[n * 5 + (k - 1)] == "" or WH_PLAN1[n * 5 + k] == ""):
+				var vc: bool = wh_atr(k - 1, n) if not ext else false
+				var vd: bool = wh_atr(k, n) if not ext else false
+				if (not ext) and vc and vd:
+					pass
+				else:
+					var openz := false
+					if ext:
 						openz = false
-				_wh_wall(Vector3(bx2, f * H + H * 0.5, bz2), 8.0, 0.3, false, openz, ext, wall_m, trim_m, win_m)
+					elif f == 0:
+						openz = not (vc and vd)
+					else:
+						openz = (not vc) and (not vd)
+					_wh_wall(Vector3(bx2, f * H + H * 0.5, bz2), 8.0, 0.3, false, openz, ext, wall_m, trim_m, win_m)
 	# roofs, atrium ceiling, stair, columns, gallery balustrade
 	prop(Vector3(44, 0.3, 44), Vector3(bx, 9.15, 0), trim_m)
 	for j in range(5):
@@ -4912,4 +4929,109 @@ func _house_run() -> void:
 	await _shot_wait(4)
 	await _shot_save("house_bath")
 	print("MK_HOUSE shots=6 base=" + str(bx))
+	get_tree().quit()
+
+
+# ==== continuous cinematic walkthrough of the new two-storey house (recorded with --write-movie) ====
+var walk_path: Array = [
+	[4.0, -19.5, 1.75, 4.0, -12.0, 0.0],
+	[4.0, -13.0, 1.75, 4.0, -4.0, 0.0],
+	[4.0, -3.0, 1.75, 4.0, 6.0, 0.0],
+	[4.0, 6.5, 1.75, 0.0, 10.0, 0.0],
+	[0.0, 10.0, 1.75, -6.0, 12.0, 0.0],
+	[-8.0, 12.0, 1.75, -12.0, 13.0, 0.0],
+	[-12.0, 13.0, 1.75, -12.0, 15.8, 0.6],
+	[-12.0, 11.0, 1.75, -8.0, 12.0, 0.0],
+	[-4.0, 12.0, 1.75, 6.0, 12.0, 0.0],
+	[6.0, 12.0, 1.75, 14.0, 12.0, 0.0],
+	[16.0, 12.0, 1.75, 20.0, 11.0, 0.0],
+	[20.0, 10.5, 1.75, 20.0, 5.0, 0.0],
+	[20.0, 4.5, 1.75, 18.4, 1.6, 0.6],
+	[20.0, 9.0, 1.75, 16.0, 11.0, 0.0],
+	[12.0, 12.0, 1.75, 4.0, 10.0, 0.0],
+	[4.0, 8.5, 1.75, 4.0, 2.0, 0.0],
+	[4.0, 1.9, 2.05, 4.0, -3.0, 0.0],
+	[4.0, -2.0, 3.7, 4.0, -6.0, 0.0],
+	[4.0, -6.0, 5.6, 4.0, -9.0, 0.0],
+	[4.0, -9.5, 6.15, 4.0, 8.0, 1.2],
+	[4.0, -11.6, 6.15, 0.0, -12.0, 0.0],
+	[0.0, -12.0, 6.15, -8.0, -12.0, 0.0],
+	[-8.0, -12.0, 6.15, -12.0, -12.0, 0.0],
+	[-12.5, -12.0, 6.15, -12.0, -15.0, 0.6],
+	[-9.0, -12.0, 6.15, -4.0, -8.5, 0.0],
+	[-4.0, -9.5, 6.15, -4.0, -4.0, 0.0],
+	[-4.0, -5.0, 6.15, -5.5, -2.5, 0.8],
+]
+
+func _walk_run() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots"))
+	var bx := 400.0
+	_build_web_mansion(bx)
+	if exterior != null:
+		exterior.visible = false
+	if moon != null:
+		moon.visible = false
+	if moth != null:
+		moth.visible = false
+	if world_env != null:
+		world_env.fog_density = 0.004
+		world_env.ambient_light_energy = 0.62
+	hud.visible = false
+	torch_on = false
+	if torch != null:
+		torch.visible = false
+	var ar_w = get_node_or_null("/root/Arms")
+	if ar_w != null and "inst" in ar_w and ar_w.inst != null:
+		ar_w.inst.visible = false
+	menu_layer.visible = false
+	if settings_layer != null:
+		settings_layer.visible = false
+	if trans_layer != null:
+		trans_layer.visible = false
+	if sub_label != null:
+		sub_label.visible = false
+	card_title.text = ""
+	card_sub.text = ""
+	card_a = 0.0
+	msg_label.text = ""
+	state = "paused"
+	cam.fov = 76.0
+	await _shot_wait(6)
+	var frames := 0
+	for i in range(walk_path.size() - 1):
+		var a: Array = walk_path[i]
+		var b: Array = walk_path[i + 1]
+		var dx: float = float(b[0]) - float(a[0])
+		var dz: float = float(b[1]) - float(a[1])
+		var dy: float = float(b[2]) - float(a[2])
+		var dist: float = sqrt(dx * dx + dz * dz + dy * dy)
+		var dur: float = maxf(0.3, dist / 2.6)
+		var tt := 0.0
+		while tt < dur:
+			await get_tree().process_frame
+			var dt := get_process_delta_time()
+			tt += dt
+			frames += 1
+			var k: float = clampf(tt / dur, 0.0, 1.0)
+			var ks: float = k * k * (3.0 - 2.0 * k)
+			var px: float = lerpf(float(a[0]), float(b[0]), ks)
+			var pz: float = lerpf(float(a[1]), float(b[1]), ks)
+			var pe: float = lerpf(float(a[2]), float(b[2]), ks)
+			var lx: float = lerpf(float(a[3]), float(b[3]), ks)
+			var lz: float = lerpf(float(a[4]), float(b[4]), ks)
+			player.position = Vector3(bx + px, pe - 1.62, pz)
+			var ddx: float = lx - px
+			var ddz: float = lz - pz
+			yaw = atan2(-ddx, -ddz)
+			player.rotation.y = yaw
+			pitch = -0.04
+			cam.rotation.x = pitch
+		var hold: float = float(b[5])
+		if hold > 0.0:
+			var ht := 0.0
+			while ht < hold:
+				await get_tree().process_frame
+				ht += get_process_delta_time()
+				frames += 1
+	print("MK_WALK done frames=" + str(frames))
 	get_tree().quit()
