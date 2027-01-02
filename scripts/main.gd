@@ -74,6 +74,10 @@ var moth: Node3D
 var rig: Array = []
 var glow: OmniLight3D
 var moth_t := 0.0
+var dcine_on := false
+var dcine_t := 0.0
+var dcine_yaw := 0.0
+var dcine_pitch := 0.0
 var mstate := "patrol"
 var last_seen := Vector3.ZERO
 var lost_t := 0.0
@@ -620,8 +624,17 @@ func _shot_run() -> void:
 	_close_settings()
 	_toggle_pause()
 	state = "playing"
+	player.position = Vector3(240.0, 0.3, -1.0)
+	yaw = 0.0
+	pitch = 0.0
+	player.rotation.y = 0.0
+	if moth != null:
+		moth.position = Vector3(240.0, 1.62, -2.45)
+		moth.look_at(Vector3(240.0, 1.6, -1.0), Vector3.UP)
 	_end_game(false)
-	await _shot_wait(8)
+	await _shot_wait(6)
+	await _shot_save("cine_death")
+	await _shot_wait(40)
 	await _shot_save("caught")
 	state = "playing"
 	_end_game(true)
@@ -3071,7 +3084,20 @@ func _end_game(won: bool) -> void:
 		end_body.text = "\u201cEli,\u201d she whispers, and begins to wrap you."
 	if end_btn != null:
 		end_btn.text = "PLAY AGAIN" if won else "TRY AGAIN"
-	end_layer.get_meta("dim").visible = true
+	if won:
+		end_layer.get_meta("dim").visible = true
+	else:
+		dcine_on = true
+		dcine_t = 0.0
+		dcine_yaw = yaw
+		dcine_pitch = -0.06
+		if moth != null and is_instance_valid(moth):
+			var mdx: float = moth.position.x - player.position.x
+			var mdz: float = moth.position.z - player.position.z
+			if Vector2(mdx, mdz).length() > 0.2:
+				dcine_yaw = atan2(-mdx, -mdz)
+		if hud != null:
+			hud.visible = false
 	if sub_label != null:
 		sub_label.visible = false
 	music.stop()
@@ -3730,6 +3756,22 @@ func _process(delta: float) -> void:
 	if state == "menu" or state == "card":
 		return
 	if state == "paused":
+		return
+	if state == "dead" and dcine_on:
+		dcine_t += delta
+		var dc_k: float = clampf(dcine_t / 1.05, 0.0, 1.0)
+		yaw = lerp_angle(yaw, dcine_yaw, 0.22)
+		pitch = lerpf(pitch, dcine_pitch, 0.22)
+		player.rotation.y = yaw
+		cam.rotation.x = pitch
+		cam.fov = lerpf(cam.fov, 30.0, 0.14)
+		cam.position.y = lerpf(cam.position.y, 1.32, 0.14)
+		cam.position.x = sin(dcine_t * 38.0) * 0.025 * (1.0 - dc_k)
+		if dcine_t >= 1.05:
+			dcine_on = false
+			cam.position.x = 0.0
+			end_layer.get_meta("dim").visible = true
+		_dialog_tick(delta)
 		return
 	_dialog_tick(delta)
 	if state != "playing":
