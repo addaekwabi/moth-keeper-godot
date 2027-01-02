@@ -17,12 +17,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply pending source patch
         run: |
-          curl -fsSL -o patch65.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch65.zip" && unzip -o -q patch65.zip scripts.patch || true
+          curl -fsSL -o patch66.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch66.zip" && unzip -o -q patch66.zip scripts.patch || true
           if [ -f scripts.patch ]; then
             patch -p1 --forward < scripts.patch || true
             rm -f scripts.patch
             sha256sum scripts/main.gd scripts/arms.gd
-            echo "5b6d33fec85feefbbcaa748b1c3bf30d43e4d81266c110d9a347a0729c9cc09d  scripts/main.gd" | sha256sum -c -
+            echo "6a62fc64c97228fa90331df8f7d83499cabbb290371197826696da9ef32ea8a6  scripts/main.gd" | sha256sum -c -
             echo "b2775bfe3902fb4c9ab16259f7ebbcf5cc03facd40ca99631249052b2f4ab9f4  scripts/arms.gd" | sha256sum -c -
             git add -A
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Apply source patch [skip ci]" || true
@@ -110,7 +110,7 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p shots && chmod 777 shots
-          docker run --rm -v "$PWD":/project -w /project -e LIBGL_ALWAYS_SOFTWARE=1 barichello/godot-ci:4.3 bash -c "apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 >/dev/null 2>&1; timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-driver opengl3 --path . --resolution 1280x720 -- --mothclean" > mothclean.log 2>&1 || true
+          docker run --rm -v "$PWD":/project -w /project barichello/godot-ci:4.3 bash -c "apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 >/dev/null 2>&1; timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-driver opengl3 --path . --resolution 1280x720 -- --mothclean" > mothclean.log 2>&1 || true
           grep -E "MK_MOTH_CLEAN|MK_SHOT|SCRIPT ERROR|Parse Error|Failed" mothclean.log | head -40 || true
           tail -8 mothclean.log || true
           ls -la shots/moth_clean*.png || true
