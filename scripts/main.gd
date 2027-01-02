@@ -341,6 +341,18 @@ func _shot_run() -> void:
 	yaw = 0.0
 	player.rotation.y = 0.0
 	player.position = Vector3(0.0, 0.3, 10.0)
+	var ar_live = get_node_or_null("/root/Arms")
+	if ar_live != null and "mskel" in ar_live and ar_live.mskel != null and is_instance_valid(ar_live.mskel):
+		var skl: Skeleton3D = ar_live.mskel as Skeleton3D
+		var bi_h: int = skl.find_bone("LeftUpperArm")
+		var bi_c: int = skl.find_bone("Head")
+		var h1: float = skl.get_bone_pose_rotation(bi_h).z if bi_h >= 0 else 0.0
+		var c1x: float = skl.get_bone_pose_rotation(bi_c).x if bi_c >= 0 else 0.0
+		var t1: float = float(ar_live.mt)
+		await _shot_wait(14)
+		var h2: float = skl.get_bone_pose_rotation(bi_h).z if bi_h >= 0 else 0.0
+		var c2x: float = skl.get_bone_pose_rotation(bi_c).x if bi_c >= 0 else 0.0
+		print("MK_MOTH_LIVE dt=" + str(snappedf(float(ar_live.mt) - t1, 0.01)) + " arm_z=" + str(snappedf(h1, 0.0001)) + "->" + str(snappedf(h2, 0.0001)) + " head_x=" + str(snappedf(c1x, 0.0001)) + "->" + str(snappedf(c2x, 0.0001)) + " bones=" + str(skl.get_bone_count()) + " mstate=" + str(mstate))
 	flare_have = true
 	flare_spent = false
 	if flare_model != null:
