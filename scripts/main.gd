@@ -78,6 +78,9 @@ var dcine_on := false
 var dcine_t := 0.0
 var dcine_yaw := 0.0
 var dcine_pitch := 0.0
+var wcine_on := false
+var wcine_t := 0.0
+var wcine_yaw := 0.0
 var mstate := "patrol"
 var last_seen := Vector3.ZERO
 var lost_t := 0.0
@@ -637,8 +640,17 @@ func _shot_run() -> void:
 	await _shot_wait(40)
 	await _shot_save("caught")
 	state = "playing"
+	cam.fov = 74.0
+	cam.position.y = 1.62
+	cam.rotation.x = 0.0
+	player.position = Vector3(240.0, 0.3, -1.2)
+	yaw = 0.0
+	pitch = 0.0
+	player.rotation.y = 0.0
 	_end_game(true)
-	await _shot_wait(8)
+	await _shot_wait(6)
+	await _shot_save("cine_win")
+	await _shot_wait(40)
 	await _shot_save("won")
 	print("MK_SHOTS_DONE")
 	get_tree().quit()
@@ -3085,7 +3097,17 @@ func _end_game(won: bool) -> void:
 	if end_btn != null:
 		end_btn.text = "PLAY AGAIN" if won else "TRY AGAIN"
 	if won:
-		end_layer.get_meta("dim").visible = true
+		wcine_on = true
+		wcine_t = 0.0
+		wcine_yaw = yaw
+		var wn = room_nodes[4].get("node") if room_nodes.size() > 4 else null
+		if wn != null and is_instance_valid(wn):
+			var wdx: float = wn.position.x - player.position.x
+			var wdz: float = wn.position.z - player.position.z
+			if Vector2(wdx, wdz).length() > 0.2:
+				wcine_yaw = atan2(-wdx, -wdz)
+		if hud != null:
+			hud.visible = false
 	else:
 		dcine_on = true
 		dcine_t = 0.0
@@ -3756,6 +3778,19 @@ func _process(delta: float) -> void:
 	if state == "menu" or state == "card":
 		return
 	if state == "paused":
+		return
+	if state == "won" and wcine_on:
+		wcine_t += delta
+		yaw = lerp_angle(yaw, wcine_yaw, 0.2)
+		pitch = lerpf(pitch, 0.2, 0.2)
+		player.rotation.y = yaw
+		cam.rotation.x = pitch
+		cam.fov = lerpf(cam.fov, 52.0, 0.12)
+		cam.position.y = lerpf(cam.position.y, 1.86, 0.12)
+		if wcine_t >= 1.2:
+			wcine_on = false
+			end_layer.get_meta("dim").visible = true
+		_dialog_tick(delta)
 		return
 	if state == "dead" and dcine_on:
 		dcine_t += delta
