@@ -4694,7 +4694,8 @@ func wh_light(pos: Vector3, en: float, rng: float, col: Color) -> void:
 
 func _build_web_mansion(bx: float) -> void:
 	var H := 4.5
-	var wall_m := mat(Color(0.62, 0.57, 0.48), 0.92, "wall_c.jpg", Vector3(3, 2, 3), "wall_n.jpg")
+	var wall_m := mat(Color(0.7, 0.65, 0.55), 0.93)
+	var wains_m := mat(Color(0.22, 0.13, 0.08), 0.7, "wood_c.jpg", Vector3(2, 2, 2), "wood_n.jpg")
 	var trim_m := mat(Color(0.2, 0.12, 0.07), 0.7, "wood_c.jpg", Vector3(2, 2, 2), "wood_n.jpg")
 	var gold_m := mat(Color(0.76, 0.6, 0.32), 0.3, "", Vector3.ONE, "", 0.8)
 	var hall_m := mat(Color(0.66, 0.61, 0.5), 0.55, "tile_c.jpg", Vector3(3, 3, 3), "tile_n.jpg")
@@ -4773,12 +4774,23 @@ func _build_web_mansion(bx: float) -> void:
 				_wh_wall(Vector3(bx2, f * H + H * 0.5, bz2), 8.0, 0.3, false, openz, ext, wall_m, trim_m, win_m)
 	# roofs, atrium ceiling, stair, columns, gallery balustrade
 	prop(Vector3(44, 0.3, 44), Vector3(bx, 9.15, 0), trim_m)
-	prop(Vector3(43, 0.2, 43), Vector3(bx, 4.5, 0), mat(Color(0.3, 0.2, 0.12), 0.9))
+	for j in range(5):
+		for i in range(5):
+			var ccx := bx + (-16.0 + i * 8.0 + 4.0)
+			var ccz := -16.0 + j * 8.0 + 4.0
+			prop(Vector3(8, 0.12, 8), Vector3(ccx, 4.41, ccz), mat(Color(0.72, 0.68, 0.6), 0.95))
+			if not wh_atr(i, j):
+				prop(Vector3(8, 0.12, 8), Vector3(ccx, 8.88, ccz), mat(Color(0.72, 0.68, 0.6), 0.95))
+	var tread_m := mat(Color(0.56, 0.53, 0.5), 0.4)
 	for i2 in range(24):
 		var sz: float = -2.17 - i2 * 8.0 / 24.0
 		var sy: float = (i2 + 1) * H / 24.0
-		prop(Vector3(4.0, 0.14, 0.36), Vector3(bx, sy - 0.09, sz), mat(Color(0.8, 0.78, 0.74), 0.35))
-		prop(Vector3(1.4, 0.03, 0.36), Vector3(bx, sy, sz), red_m)
+		prop(Vector3(4.0, 0.16, 0.4), Vector3(bx, sy - 0.1, sz), tread_m)
+		prop(Vector3(4.04, 0.05, 0.42), Vector3(bx, sy - 0.02, sz), red_m)
+		prop(Vector3(0.3, sy - 0.05, 0.4), Vector3(bx - 1.85, (sy - 0.05) * 0.5, sz), trim_m)
+		prop(Vector3(0.3, sy - 0.05, 0.4), Vector3(bx + 1.85, (sy - 0.05) * 0.5, sz), trim_m)
+	solid(Vector3(4.2, 0.25, 2.4), Vector3(bx, H - 0.125, -11.3), tread_m)
+	prop(Vector3(4.3, 1.05, 0.14), Vector3(bx, H + 0.52, -12.45), gold_m)
 	for cxs in [-9.0, 9.0]:
 		for czs in [7.0, 12.0, 17.0]:
 			prop(Vector3(0.7, 8.6, 0.7), Vector3(bx + cxs, 4.3, czs), mat(Color(0.78, 0.76, 0.72), 0.4))
@@ -4837,6 +4849,9 @@ func _house_run() -> void:
 		world_env.fog_density = 0.004
 		world_env.ambient_light_energy = 0.62
 	hud.visible = false
+	torch_on = false
+	if torch != null:
+		torch.visible = false
 	menu_layer.visible = false
 	if settings_layer != null:
 		settings_layer.visible = false
@@ -4849,33 +4864,45 @@ func _house_run() -> void:
 	card_a = 0.0
 	msg_label.text = ""
 	state = "paused"
-	await _shot_wait(4)
-	await _shot_save("house_hall")
-	player.position = Vector3(bx + 12.2, 0.3, 4.6)
-	yaw = -2.30
-	player.rotation.y = yaw
-	pitch = 0.0
-	cam.fov = 72.0
-	cam.rotation.x = 0.0
-	await _shot_wait(4)
-	await _shot_save("house_library")
-	player.position = Vector3(bx + 0.0, 0.3, -15.0)
+	player.position = Vector3(bx + 0.0, 0.3, -19.0)
 	yaw = PI
 	player.rotation.y = yaw
+	pitch = 0.06
+	cam.rotation.x = pitch
+	cam.fov = 78.0
+	await _shot_wait(4)
+	await _shot_save("house_hall")
+	player.position = Vector3(bx - 15.2, 0.3, 15.2)
+	yaw = -0.785
+	player.rotation.y = yaw
+	pitch = -0.05
+	cam.rotation.x = pitch
+	cam.fov = 72.0
+	await _shot_wait(4)
+	await _shot_save("house_library")
+	player.position = Vector3(bx + 0.0, 0.3, -13.5)
+	yaw = PI
+	player.rotation.y = yaw
+	pitch = 0.05
+	cam.rotation.x = pitch
 	await _shot_wait(4)
 	await _shot_save("house_stair")
-	player.position = Vector3(bx + 6.2, 4.8, 8.0)
-	yaw = 0.785
+	player.position = Vector3(bx + 4.0, 4.8, -11.0)
+	yaw = PI
 	player.rotation.y = yaw
+	pitch = -0.08
+	cam.rotation.x = pitch
 	await _shot_wait(4)
 	await _shot_save("house_gallery")
-	player.position = Vector3(bx - 12.2, 4.8, -12.2)
-	yaw = 0.785
+	player.position = Vector3(bx - 14.5, 4.8, -14.5)
+	yaw = -2.356
 	player.rotation.y = yaw
+	pitch = -0.05
+	cam.rotation.x = pitch
 	await _shot_wait(4)
 	await _shot_save("house_bedroom")
-	player.position = Vector3(bx - 11.2, 4.8, -4.8)
-	yaw = -0.785
+	player.position = Vector3(bx - 6.5, 4.8, -6.5)
+	yaw = -2.356
 	player.rotation.y = yaw
 	await _shot_wait(4)
 	await _shot_save("house_bath")
