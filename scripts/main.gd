@@ -3523,6 +3523,25 @@ func _use() -> void:
 		msg_label.text = "FLARE GUN — one shot. Use the flare button."
 		msg_t = 4.0
 		return
+	if not obj_done:
+		if chapter < 4:
+			var dn0: Node3D = room_doors[chapter]
+			if dn0 != null and _near(dn0.position, 2.4):
+				if sfx_door.stream != null:
+					sfx_door.play()
+				msg_label.text = "Locked. It won't open until the house is done with you."
+				msg_t = 3.6
+				print("MK_EARLY_EXIT chapter=" + str(chapter))
+				_early_exit_alert()
+				return
+		else:
+			var wn0 = room_nodes[4].get("node")
+			if wn0 != null and _near(wn0.position, 2.4):
+				msg_label.text = "The window won't give. Not yet."
+				msg_t = 3.6
+				print("MK_EARLY_EXIT chapter=" + str(chapter))
+				_early_exit_alert()
+				return
 	var o: String = room_obj[chapter]
 	if not obj_done:
 		if o == "key":
@@ -3579,6 +3598,13 @@ func _use() -> void:
 	var si := _nearest_spot()
 	if si >= 0:
 		_hide_enter(si)
+
+func _early_exit_alert() -> void:
+	if encounter_t < calm_t:
+		encounter_t = calm_t + 0.01
+	if mstate == "patrol" or mstate == "search":
+		mstate = "stalk"
+		ai_withdraw_t = 0.0
 
 func door_opened(i: int) -> bool:
 	return (room_mats[i] as StandardMaterial3D).emission_energy_multiplier > 1.0
