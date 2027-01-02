@@ -1021,6 +1021,9 @@ func _cc0_dress(idx: int, ox: float, w: float, d: float) -> void:
 		_cc0("bed", Vector3(ox + w * 0.5 - 1.55, 0.0, 1.6), -PI * 0.5)
 		_cc0("nightstand", Vector3(ox + w * 0.5 - 0.55, 0.0, 3.6), -PI * 0.5)
 		_cc0("lantern", Vector3(ox - w * 0.5 + 1.2, 0.86, 3.0), 0.0)
+		_cc0("dresser", Vector3(ox - 3.0, 0.0, -0.3), 0.0)
+		_cc0("table", Vector3(ox - 3.4, 0.0, 3.3), 0.3)
+		_cc0("stool", Vector3(ox + 0.4, 0.0, 3.6), 0.0)
 	elif idx == 3:
 		_cc0("fridge", Vector3(ox - w * 0.5 + 0.6, 0.0, -3.4), PI * 0.5)
 		_cc0("range_cooker", Vector3(ox - w * 0.5 + 0.6, 0.0, -1.6), PI * 0.5)
@@ -1031,6 +1034,7 @@ func _cc0_dress(idx: int, ox: float, w: float, d: float) -> void:
 		_cc0("bath", Vector3(ox - w * 0.5 + 0.95, 0.0, 2.3), PI * 0.5)
 		_cc0("vanity", Vector3(ox + w * 0.5 - 0.45, 0.0, -2.4), -PI * 0.5)
 		_cc0("washstand", Vector3(ox + w * 0.5 - 0.4, 0.0, 2.5), -PI * 0.5)
+		_cc0("stool", Vector3(ox + 0.8, 0.0, 1.4), 0.0)
 	print("MK_CC0_PROPS total=" + str(cc0_count + cc0_missing) + " missing=" + str(cc0_missing))
 
 func _dress(idx: int, ox: float, w: float, d: float) -> void:
