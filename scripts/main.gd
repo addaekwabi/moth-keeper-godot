@@ -178,6 +178,7 @@ var smoke_step := 0
 var smoke_hide := false
 var shot_mode := false
 var movie_mode := false
+var house_mode := false
 var mothclean_mode := false
 var movie_t := 0.0
 var movie_done := {}
@@ -290,6 +291,10 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("--mothclean"):
 		mothclean_mode = true
 		_mothclean_run()
+		return
+	if OS.get_cmdline_user_args().has("--house"):
+		house_mode = true
+		_house_run()
 		return
 	if smoke_mode or play_mode:
 		_ensure_alt()
@@ -4661,3 +4666,207 @@ func _physics_process(delta: float) -> void:
 		vel.y = 0.0
 	player.velocity = vel
 	player.move_and_slide()
+
+
+# ==== two-storey mansion from the web build's PLAN (js/part1.js) : 5x5 grid of 8 m rooms, H 4.5 ====
+const WH_PLAN0 := ["Spa","Gym","Piano","Gallery","Gym","Cinema","Bar","","Billiards","Closet","Office","Gallery","","Bar","Kitchen","Library","","","","Dining","Lounge","","","","Lounge"]
+const WH_PLAN1 := ["Bedroom","Bath","Gallery","Lounge","Office","Bedroom","Bath","","Bath","Bedroom","Bedroom","Bath","","Bath","Bedroom","Closet","","","","Closet","Bedroom","","","","Bedroom"]
+
+func wh_atr(i: int, j: int) -> bool:
+	return (i == 2 and j >= 1) or (j >= 3 and i >= 1 and i <= 3)
+
+func wh_floor_mat(nm: String) -> StandardMaterial3D:
+	if nm.find("Kitchen") >= 0 or nm.find("Bath") >= 0 or nm.find("Closet") >= 0:
+		return mat(Color(0.62, 0.6, 0.56), 0.5, "tile_c.jpg", Vector3(4, 4, 4), "tile_n.jpg")
+	if nm.find("Spa") >= 0 or nm.find("Gym") >= 0 or nm.find("Cinema") >= 0:
+		return mat(Color(0.34, 0.36, 0.4), 0.6, "tile_c.jpg", Vector3(4, 4, 4), "tile_n.jpg")
+	return mat(Color(0.42, 0.29, 0.18), 0.55, "wood_c.jpg", Vector3(4, 4, 4), "wood_n.jpg")
+
+func wh_light(pos: Vector3, en: float, rng: float, col: Color) -> void:
+	var ol := OmniLight3D.new()
+	ol.position = pos
+	ol.light_color = col
+	ol.light_energy = en
+	ol.omni_range = rng
+	ol.omni_attenuation = 1.0
+	ol.light_cull_mask = 1
+	add_child(ol)
+
+func _build_web_mansion(bx: float) -> void:
+	var H := 4.5
+	var wall_m := mat(Color(0.62, 0.57, 0.48), 0.92, "wall_c.jpg", Vector3(3, 2, 3), "wall_n.jpg")
+	var trim_m := mat(Color(0.2, 0.12, 0.07), 0.7, "wood_c.jpg", Vector3(2, 2, 2), "wood_n.jpg")
+	var gold_m := mat(Color(0.76, 0.6, 0.32), 0.3, "", Vector3.ONE, "", 0.8)
+	var hall_m := mat(Color(0.66, 0.61, 0.5), 0.55, "tile_c.jpg", Vector3(3, 3, 3), "tile_n.jpg")
+	var crystal_m := emit_mat(Color(0.95, 0.88, 0.7), Color(1.0, 0.82, 0.5), 1.6, 0.4)
+	var win_m := emit_mat(Color(0.6, 0.66, 0.82), Color(0.5, 0.6, 0.9), 0.9, 0.3)
+	var red_m := mat(Color(0.42, 0.1, 0.12), 0.95)
+	var rug_cols: Array = [Color(0.12, 0.2, 0.32), Color(0.42, 0.1, 0.12), Color(0.14, 0.28, 0.22), Color(0.5, 0.38, 0.22)]
+	for f in range(2):
+		var plan: Array = WH_PLAN0 if f == 0 else WH_PLAN1
+		for j in range(5):
+			for i in range(5):
+				var cx := bx + (-16.0 + i * 8.0 + 4.0)
+				var cz := -16.0 + j * 8.0 + 4.0
+				var voidc := wh_atr(i, j)
+				if voidc:
+					if f == 0:
+						solid(Vector3(8, 0.2, 8), Vector3(cx, -0.1, cz), hall_m)
+					continue
+				var nm: String = plan[j * 5 + i]
+				solid(Vector3(8, 0.2, 8), Vector3(cx, f * H - 0.1, cz), wh_floor_mat(nm))
+				prop(Vector3(4.3, 0.02, 3.7), Vector3(cx, f * H + 0.03, cz), mat(rug_cols[(i + 2 * j + f) % 4], 1.0))
+				prop(Vector3(0.5, 0.36, 0.5), Vector3(cx, f * H + H - 0.55, cz), crystal_m)
+				wh_light(Vector3(cx, f * H + H - 0.9, cz), 0.9, 9.5, Color(1.0, 0.82, 0.6))
+				# furniture by room type
+				if nm == "Library":
+					solid(Vector3(2.6, 3.0, 0.4), Vector3(cx + 2.2, f * H + 1.5, cz + 3.6), trim_m)
+					solid(Vector3(2.6, 3.0, 0.4), Vector3(cx - 2.2, f * H + 1.5, cz + 3.6), trim_m)
+					solid(Vector3(1.0, 0.08, 0.8), Vector3(cx, f * H + 0.78, cz), trim_m)
+				elif nm == "Bedroom":
+					solid(Vector3(2.6, 0.5, 2.4), Vector3(cx, f * H + 0.25, cz + 1.2), trim_m)
+					prop(Vector3(2.4, 0.22, 2.2), Vector3(cx, f * H + 0.6, cz + 1.2), mat(Color(0.82, 0.8, 0.74), 0.95))
+					prop(Vector3(2.4, 0.12, 0.8), Vector3(cx, f * H + 0.75, cz + 1.9), red_m)
+				elif nm == "Kitchen":
+					solid(Vector3(3.6, 0.95, 1.1), Vector3(cx, f * H + 0.48, cz - 2.8), mat(Color(0.62, 0.6, 0.56), 0.4, "", Vector3.ONE, "", 0.1))
+					solid(Vector3(1.0, 2.2, 0.8), Vector3(cx + 2.6, f * H + 1.1, cz - 2.9), trim_m)
+				elif nm == "Bath":
+					solid(Vector3(2.4, 0.6, 1.3), Vector3(cx, f * H + 0.3, cz), mat(Color(0.84, 0.84, 0.8), 0.3))
+					solid(Vector3(2.2, 0.85, 0.6), Vector3(cx - 2.4, f * H + 0.42, cz + 3.2), mat(Color(0.7, 0.7, 0.68), 0.4))
+				elif nm == "Dining":
+					solid(Vector3(3.6, 0.1, 1.3), Vector3(cx, f * H + 0.78, cz), trim_m)
+				elif nm == "Lounge":
+					solid(Vector3(3.0, 0.5, 1.0), Vector3(cx, f * H + 0.3, cz + 1.9), mat(Color(0.72, 0.68, 0.6), 1.0))
+					solid(Vector3(3.0, 0.7, 0.3), Vector3(cx, f * H + 0.75, cz + 2.4), mat(Color(0.72, 0.68, 0.6), 1.0))
+				elif nm == "Office":
+					solid(Vector3(2.2, 0.1, 1.0), Vector3(cx, f * H + 0.78, cz), trim_m)
+				elif nm == "Billiards":
+					solid(Vector3(3.2, 0.8, 1.7), Vector3(cx, f * H + 0.4, cz), mat(Color(0.12, 0.3, 0.18), 0.7))
+				elif nm == "Spa":
+					solid(Vector3(4.0, 0.5, 2.6), Vector3(cx, f * H + 0.25, cz), mat(Color(0.74, 0.72, 0.68), 0.3))
+					prop(Vector3(3.6, 0.06, 2.2), Vector3(cx, f * H + 0.52, cz), mat(Color(0.1, 0.36, 0.44), 0.08))
+				elif nm == "Closet":
+					solid(Vector3(1.6, 2.4, 0.6), Vector3(cx - 2.6, f * H + 1.2, cz + 3.4), trim_m)
+					solid(Vector3(1.6, 2.4, 0.6), Vector3(cx + 2.6, f * H + 1.2, cz + 3.4), trim_m)
+	# walls on grid lines; doorways between two real rooms
+	for f in range(2):
+		for k in range(6):
+			var ext := k == 0 or k == 5
+			for n in range(5):
+				# wall along X at z = -16 + k*8, segment x span of cell i=n
+				var ax := bx + (-16.0 + n * 8.0 + 4.0)
+				var az := -16.0 + k * 8.0
+				var openx := false
+				if not ext:
+					openx = (not wh_atr(n, k - 1)) and (not wh_atr(n, k))
+					if f == 1 and (WH_PLAN1[(k - 1) * 5 + n] == "" or WH_PLAN1[k * 5 + n] == ""):
+						openx = false
+				_wh_wall(Vector3(ax, f * H + H * 0.5, az), 8.0, 0.3, true, openx, ext and f >= 0, wall_m, trim_m, win_m)
+				# wall along Z at x = -16 + k*8, segment z span of cell j=n
+				var bx2 := bx + (-16.0 + k * 8.0)
+				var bz2 := -16.0 + n * 8.0 + 4.0
+				var openz := false
+				if not ext:
+					openz = (not wh_atr(k - 1, n)) and (not wh_atr(k, n))
+					if f == 1 and (WH_PLAN1[n * 5 + (k - 1)] == "" or WH_PLAN1[n * 5 + k] == ""):
+						openz = false
+				_wh_wall(Vector3(bx2, f * H + H * 0.5, bz2), 8.0, 0.3, false, openz, ext, wall_m, trim_m, win_m)
+	# roofs, atrium ceiling, stair, columns, gallery balustrade
+	prop(Vector3(44, 0.3, 44), Vector3(bx, 9.15, 0), trim_m)
+	prop(Vector3(43, 0.2, 43), Vector3(bx, 4.5, 0), mat(Color(0.3, 0.2, 0.12), 0.9))
+	for i2 in range(24):
+		var sz: float = -2.17 - i2 * 8.0 / 24.0
+		var sy: float = (i2 + 1) * H / 24.0
+		prop(Vector3(4.0, 0.14, 0.36), Vector3(bx, sy - 0.09, sz), mat(Color(0.8, 0.78, 0.74), 0.35))
+		prop(Vector3(1.4, 0.03, 0.36), Vector3(bx, sy, sz), red_m)
+	for cxs in [-9.0, 9.0]:
+		for czs in [7.0, 12.0, 17.0]:
+			prop(Vector3(0.7, 8.6, 0.7), Vector3(bx + cxs, 4.3, czs), mat(Color(0.78, 0.76, 0.72), 0.4))
+	var bpts: Array = [[2.0, -10.0, 2.0, 6.0], [2.0, 6.0, 10.0, 6.0], [10.0, 6.0, 10.0, 18.0], [10.0, 18.0, -10.0, 18.0], [-10.0, 18.0, -10.0, 6.0], [-10.0, 6.0, -2.0, 6.0], [-2.0, 6.0, -2.0, -10.0]]
+	for ln in bpts:
+		var x1: float = ln[0]
+		var z1: float = ln[1]
+		var x2: float = ln[2]
+		var z2: float = ln[3]
+		var dx: float = x2 - x1
+		var dz: float = z2 - z1
+		var L: float = sqrt(dx * dx + dz * dz)
+		var mxx: float = (x1 + x2) * 0.5
+		var mzz: float = (z1 + z2) * 0.5
+		var hor: bool = absf(dx) > absf(dz)
+		prop(Vector3(L if hor else 0.12, 0.1, 0.12 if hor else L), Vector3(bx + mxx, 5.55, mzz), gold_m)
+		prop(Vector3(L if hor else 0.16, 0.24, 0.16 if hor else L), Vector3(bx + mxx, 4.42, mzz), trim_m)
+	prop(Vector3(1.8, 0.02, 21.0), Vector3(bx, 0.06, 8.5), red_m)
+
+func _wh_wall(pos: Vector3, length: float, th: float, along_x: bool, doorway: bool, exterior: bool, wm: Material, tm: Material, winm: Material) -> void:
+	var H := 4.5
+	var yy: float = pos.y - H * 0.5
+	if not doorway:
+		var sz3 := Vector3(length, H, th) if along_x else Vector3(th, H, length)
+		solid(sz3, pos, wm)
+		if exterior:
+			var wp := Vector3(pos.x, yy + 2.0, pos.z + (0.18 if pos.z < 0.0 else -0.18)) if along_x else Vector3(pos.x + (0.18 if pos.x < 0.0 else -0.18), yy + 2.0, pos.z)
+			prop(Vector3(1.8, 1.9, 0.06) if along_x else Vector3(0.06, 1.9, 1.8), wp, winm)
+		return
+	var gw := 1.9
+	var seg: float = (length - gw) * 0.5
+	for sgn in [-1.0, 1.0]:
+		var off: float = sgn * (gw * 0.5 + seg * 0.5)
+		var p2: Vector3 = Vector3(pos.x + off, pos.y, pos.z) if along_x else Vector3(pos.x, pos.y, pos.z + off)
+		var s2: Vector3 = Vector3(seg, H, th) if along_x else Vector3(th, H, seg)
+		solid(s2, p2, wm)
+	var p3: Vector3 = Vector3(pos.x, yy + 3.8, pos.z) if along_x else Vector3(pos.x, yy + 3.8, pos.z)
+	var s3: Vector3 = Vector3(gw, 0.7, th) if along_x else Vector3(th, 0.7, gw)
+	solid(s3, p3, wm)
+	var pj: Vector3 = Vector3(pos.x, yy + 1.7, pos.z) if along_x else Vector3(pos.x, yy + 1.7, pos.z)
+	for sgn in [-1.0, 1.0]:
+		var p4: Vector3 = Vector3(pj.x + sgn * gw * 0.5, pj.y, pj.z) if along_x else Vector3(pj.x, pj.y, pj.z + sgn * gw * 0.5)
+		prop(Vector3(0.2, 3.4, th + 0.12) if along_x else Vector3(th + 0.12, 3.4, 0.2), p4, tm)
+
+func _house_run() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots"))
+	var bx := 400.0
+	_build_web_mansion(bx)
+	if exterior != null:
+		exterior.visible = false
+	if moon != null:
+		moon.visible = false
+	if moth != null:
+		moth.visible = false
+	if world_env != null:
+		world_env.fog_density = 0.012
+		world_env.ambient_light_energy = 0.5
+	hud.visible = false
+	state = "paused"
+	await _shot_wait(4)
+	await _shot_save("house_hall")
+	player.position = Vector3(bx + 12.2, 0.3, 4.6)
+	yaw = -2.30
+	player.rotation.y = yaw
+	pitch = 0.0
+	cam.fov = 72.0
+	cam.rotation.x = 0.0
+	await _shot_wait(4)
+	await _shot_save("house_library")
+	player.position = Vector3(bx + 0.0, 0.3, -15.0)
+	yaw = PI
+	player.rotation.y = yaw
+	await _shot_wait(4)
+	await _shot_save("house_stair")
+	player.position = Vector3(bx + 6.2, 4.8, 8.0)
+	yaw = 0.785
+	player.rotation.y = yaw
+	await _shot_wait(4)
+	await _shot_save("house_gallery")
+	player.position = Vector3(bx - 12.2, 4.8, -12.2)
+	yaw = 0.785
+	player.rotation.y = yaw
+	await _shot_wait(4)
+	await _shot_save("house_bedroom")
+	player.position = Vector3(bx - 11.2, 4.8, -4.8)
+	yaw = -0.785
+	player.rotation.y = yaw
+	await _shot_wait(4)
+	await _shot_save("house_bath")
+	print("MK_HOUSE shots=6 base=" + str(bx))
+	get_tree().quit()
