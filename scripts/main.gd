@@ -4717,7 +4717,7 @@ func _build_web_mansion(bx: float) -> void:
 				solid(Vector3(8, 0.2, 8), Vector3(cx, f * H - 0.1, cz), wh_floor_mat(nm))
 				prop(Vector3(4.3, 0.02, 3.7), Vector3(cx, f * H + 0.03, cz), mat(rug_cols[(i + 2 * j + f) % 4], 1.0))
 				prop(Vector3(0.5, 0.36, 0.5), Vector3(cx, f * H + H - 0.55, cz), crystal_m)
-				wh_light(Vector3(cx, f * H + H - 0.9, cz), 0.9, 9.5, Color(1.0, 0.82, 0.6))
+				wh_light(Vector3(cx, f * H + H - 0.9, cz), 1.6, 10.5, Color(1.0, 0.82, 0.6))
 				# furniture by room type
 				if nm == "Library":
 					solid(Vector3(2.6, 3.0, 0.4), Vector3(cx + 2.2, f * H + 1.5, cz + 3.6), trim_m)
@@ -4834,9 +4834,20 @@ func _house_run() -> void:
 	if moth != null:
 		moth.visible = false
 	if world_env != null:
-		world_env.fog_density = 0.012
-		world_env.ambient_light_energy = 0.5
+		world_env.fog_density = 0.004
+		world_env.ambient_light_energy = 0.62
 	hud.visible = false
+	menu_layer.visible = false
+	if settings_layer != null:
+		settings_layer.visible = false
+	if trans_layer != null:
+		trans_layer.visible = false
+	if sub_label != null:
+		sub_label.visible = false
+	card_title.text = ""
+	card_sub.text = ""
+	card_a = 0.0
+	msg_label.text = ""
 	state = "paused"
 	await _shot_wait(4)
 	await _shot_save("house_hall")
