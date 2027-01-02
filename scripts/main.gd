@@ -3534,14 +3534,6 @@ func _use() -> void:
 				print("MK_EARLY_EXIT chapter=" + str(chapter))
 				_early_exit_alert()
 				return
-		else:
-			var wn0 = room_nodes[4].get("node")
-			if wn0 != null and _near(wn0.position, 2.4):
-				msg_label.text = "The window won't give. Not yet."
-				msg_t = 3.6
-				print("MK_EARLY_EXIT chapter=" + str(chapter))
-				_early_exit_alert()
-				return
 	var o: String = room_obj[chapter]
 	if not obj_done:
 		if o == "key":
