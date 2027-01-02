@@ -180,6 +180,7 @@ var shot_mode := false
 var movie_mode := false
 var house_mode := false
 var walk_mode := false
+var fp_arms: Node3D = null
 var mothclean_mode := false
 var movie_t := 0.0
 var movie_done := {}
@@ -279,6 +280,7 @@ func _ready() -> void:
 	_exterior()
 	_ui()
 	_audio()
+	_attach_fp_arms()
 	if moth != null:
 		moth.visible = false
 	if OS.get_cmdline_user_args().has("--smoke"):
@@ -4724,7 +4726,7 @@ func _build_web_mansion(bx: float) -> void:
 				prop(Vector3(4.3, 0.02, 3.7), Vector3(cx, f * H + 0.03, cz), mat(rug_cols[(i + 2 * j + f) % 4], 1.0))
 				prop(Vector3(0.26, 0.34, 0.26), Vector3(cx, f * H + H - 0.55, cz), crystal_m)
 				prop(Vector3(0.5, 0.06, 0.5), Vector3(cx, f * H + H - 0.38, cz), gold_m)
-				wh_light(Vector3(cx, f * H + H - 0.9, cz), 1.6, 10.5, Color(1.0, 0.82, 0.6))
+				wh_light(Vector3(cx, f * H + H - 0.9, cz), 2.3, 13.0, Color(1.0, 0.82, 0.6))
 				# furniture by room type
 				if nm == "Library":
 					solid(Vector3(2.6, 3.0, 0.4), Vector3(cx + 2.2, f * H + 1.5, cz + 3.6), trim_m)
@@ -4790,17 +4792,18 @@ func _build_web_mansion(bx: float) -> void:
 					else:
 						openz = (not vc) and (not vd)
 					_wh_wall(Vector3(bx2, f * H + H * 0.5, bz2), 8.0, 0.3, false, openz, ext, wall_m, trim_m, win_m)
+	_wh_furnish(bx)
 	# roofs, atrium ceiling, stair, columns, gallery balustrade
 	prop(Vector3(44, 0.3, 44), Vector3(bx + 4.0, 9.15, 4.0), trim_m)
 	prop(Vector3(42, 0.1, 42), Vector3(bx + 4.0, 8.96, 4.0), mat(Color(0.7, 0.65, 0.56), 0.95))
 	for hl in [[4.0, 1.0], [4.0, 12.0], [12.0, 16.0], [-4.0, 16.0]]:
-		wh_light(Vector3(bx + float(hl[0]), 7.4, float(hl[1])), 3.0, 22.0, Color(1.0, 0.84, 0.64))
+		wh_light(Vector3(bx + float(hl[0]), 8.1, float(hl[1])), 4.2, 24.0, Color(1.0, 0.84, 0.64))
 	for j in range(5):
 		for i in range(5):
 			var ccx := bx + (-16.0 + i * 8.0 + 4.0)
 			var ccz := -16.0 + j * 8.0 + 4.0
-			prop(Vector3(8, 0.1, 8), Vector3(ccx, 4.24, ccz), mat(Color(0.72, 0.68, 0.6), 0.95))
 			if not wh_atr(i, j):
+				prop(Vector3(8, 0.1, 8), Vector3(ccx, 4.24, ccz), mat(Color(0.72, 0.68, 0.6), 0.95))
 				prop(Vector3(8, 0.1, 8), Vector3(ccx, 8.94, ccz), mat(Color(0.72, 0.68, 0.6), 0.95))
 	var tread_m := mat(Color(0.56, 0.53, 0.5), 0.4)
 	var ocx: float = bx + 4.0
@@ -4870,6 +4873,7 @@ func _house_run() -> void:
 	if world_env != null:
 		world_env.fog_density = 0.003
 		world_env.ambient_light_energy = 0.8
+		world_env.ambient_light_color = Color(0.44, 0.4, 0.42)
 	hud.visible = false
 	torch_on = false
 	if torch != null:
@@ -4983,17 +4987,11 @@ func _walk_run() -> void:
 	if world_env != null:
 		world_env.fog_density = 0.003
 		world_env.ambient_light_energy = 0.8
-	hud.visible = false
-	torch_on = false
+		world_env.ambient_light_color = Color(0.44, 0.4, 0.42)
+	hud.visible = true
+	torch_on = true
 	if torch != null:
-		torch.visible = false
-	if cam != null:
-		for c in cam.find_children("*", "", true, false):
-			if c is MeshInstance3D or c is OmniLight3D or c is SpotLight3D:
-				(c as Node3D).visible = false
-	var ar_w = get_node_or_null("/root/Arms")
-	if ar_w != null and "inst" in ar_w and ar_w.inst != null:
-		ar_w.inst.visible = false
+		torch.visible = true
 	menu_layer.visible = false
 	if settings_layer != null:
 		settings_layer.visible = false
@@ -5004,7 +5002,12 @@ func _walk_run() -> void:
 	card_title.text = ""
 	card_sub.text = ""
 	card_a = 0.0
-	msg_label.text = ""
+	if obj_label != null:
+		obj_label.text = "Find her key."
+	if msg_label != null:
+		msg_label.text = ""
+	msg_t = 0.0
+	cam.fov = 76.0
 	state = "paused"
 	cam.fov = 76.0
 	await _shot_wait(6)
@@ -5046,3 +5049,70 @@ func _walk_run() -> void:
 				frames += 1
 	print("MK_WALK done frames=" + str(frames))
 	get_tree().quit()
+
+
+func _attach_fp_arms() -> void:
+	var p := "res://assets/arms/first_person_arms.glb"
+	if cam == null or not ResourceLoader.exists(p):
+		print("MK_FP_ARMS loaded=false")
+		return
+	var ps: PackedScene = load(p) as PackedScene
+	if ps == null:
+		print("MK_FP_ARMS loaded=false")
+		return
+	var nd: Node3D = ps.instantiate() as Node3D
+	if nd == null:
+		print("MK_FP_ARMS loaded=false")
+		return
+	cam.add_child(nd)
+	nd.position = Vector3.ZERO
+	nd.rotation = Vector3.ZERO
+	var bb: AABB = _aabb(nd, Transform3D.IDENTITY)
+	var md: float = maxf(bb.size.x, maxf(bb.size.y, bb.size.z))
+	var sc: float = 1.0
+	if md > 0.0001:
+		sc = 0.62 / md
+	nd.scale = Vector3(sc, sc, sc)
+	var c: Vector3 = bb.get_center() * sc
+	nd.position = Vector3(-c.x, -0.36 - bb.position.y * sc, -0.46 - c.z)
+	for mc in nd.find_children("*", "MeshInstance3D", true, false):
+		(mc as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fp_arms = nd
+	print("MK_FP_ARMS loaded=true size=" + str(snappedf(bb.size.x, 0.01)) + "," + str(snappedf(bb.size.y, 0.01)) + "," + str(snappedf(bb.size.z, 0.01)) + " scale=" + str(snappedf(sc, 0.0001)))
+
+func _wh_furnish(bx: float) -> void:
+	for f in range(2):
+		var plan: Array = WH_PLAN0 if f == 0 else WH_PLAN1
+		for j in range(5):
+			for i in range(5):
+				if wh_atr(i, j):
+					continue
+				var nm: String = plan[j * 5 + i]
+				var cx: float = bx + (-12.0 + i * 8.0)
+				var cz: float = -12.0 + j * 8.0
+				var y0: float = f * 4.5
+				var items: Array = []
+				if nm == "Bedroom":
+					items = [["bed", 0.0, 2.6, PI], ["nightstand", -2.4, 3.1, PI], ["dresser", 2.9, -2.2, -PI * 0.5], ["wardrobe", -2.9, -2.6, PI * 0.5]]
+				elif nm == "Bath":
+					items = [["bath", -2.5, 2.5, -PI * 0.5], ["vanity", 2.8, 2.4, -PI * 0.5], ["washstand", 2.8, -2.4, -PI * 0.5], ["stool", 0.6, -2.6, 0.0]]
+				elif nm == "Kitchen":
+					items = [["fridge", 2.7, 2.8, -PI * 0.5], ["range_cooker", 2.7, 0.8, -PI * 0.5], ["sink_unit", 2.7, -1.2, -PI * 0.5], ["counter", 2.7, -3.0, -PI * 0.5], ["table", -1.6, -0.4, 0.3], ["stool", -1.4, 1.3, 0.0]]
+				elif nm == "Library":
+					items = [["filing_cabinet", 2.9, 2.9, -PI * 0.5], ["desk", -1.8, 2.8, PI], ["desk", 0.8, 2.8, PI], ["table", -1.4, -1.6, 0.2], ["wardrobe", -2.9, 0.4, PI * 0.5]]
+				elif nm == "Lounge":
+					items = [["hearth", 0.0, 3.2, PI], ["dresser", -2.9, -2.4, PI * 0.5], ["table", 1.8, -1.6, 0.2], ["stool", 1.4, 0.2, 0.0]]
+				elif nm == "Dining":
+					items = [["table", 0.0, 0.0, 0.0], ["stool", -1.4, -0.9, 0.0], ["stool", 1.4, -0.9, 0.0], ["stool", -1.4, 0.9, 0.0], ["stool", 1.4, 0.9, 0.0]]
+				elif nm == "Office":
+					items = [["desk", -2.4, 2.6, PI], ["filing_cabinet", 2.9, 2.9, -PI * 0.5], ["table", 1.2, -1.8, 0.3]]
+				elif nm == "Closet":
+					items = [["wardrobe", -2.6, 2.9, PI], ["dresser", 2.6, 2.9, PI], ["nightstand", 0.0, 3.2, PI]]
+				elif nm == "Bar":
+					items = [["counter", -2.8, 0.0, PI * 0.5], ["stool", -1.2, -1.2, 0.0], ["stool", -1.2, 1.2, 0.0], ["dresser", 2.9, 2.9, -PI * 0.5]]
+				elif nm == "Billiards":
+					items = [["table", 0.0, 0.0, PI * 0.5], ["stool", -2.6, 2.6, 0.0], ["dresser", 2.9, -2.6, -PI * 0.5]]
+				else:
+					items = [["table", -1.6, 1.8, 0.3], ["stool", -1.4, -0.2, 0.0], ["wardrobe", 2.9, 2.6, -PI * 0.5]]
+				for it in items:
+					_cc0(str(it[0]), Vector3(cx + float(it[1]), y0, cz + float(it[2])), float(it[3]))
