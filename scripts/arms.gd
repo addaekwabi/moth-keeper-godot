@@ -822,6 +822,7 @@ func _spawn(cur: Node) -> void:
 	var s: float = 0.33 / md
 	inst.scale = Vector3(s, s, s)
 	inst.rotation_degrees = Vector3(0, 180, 0)
+	inst.visible = false
 	var ctr: Vector3 = box.get_center() * s
 	var target := Vector3(0.07, -0.2, -0.45)
 	inst.position = Vector3(target.x + ctr.x, target.y - ctr.y, target.z + ctr.z)

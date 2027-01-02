@@ -1000,6 +1000,17 @@ func _cc0(nm: String, pos: Vector3, yaw: float) -> void:
 	n3.position = pos
 	n3.rotation.y = yaw
 	add_child(n3)
+	if nm != "key_ring" and nm != "phone" and nm != "lantern" and nm != "fuse_box":
+		var bb: AABB = _aabb(n3, Transform3D.IDENTITY)
+		if bb.size.x > 0.15 and bb.size.z > 0.15:
+			var sb2 := StaticBody3D.new()
+			var cs2 := CollisionShape3D.new()
+			var bs2 := BoxShape3D.new()
+			bs2.size = Vector3(maxf(bb.size.x * 0.86, 0.2), maxf(bb.size.y, 0.2), maxf(bb.size.z * 0.86, 0.2))
+			cs2.shape = bs2
+			sb2.add_child(cs2)
+			sb2.position = Vector3(bb.get_center().x, pos.y + bs2.size.y * 0.5, bb.get_center().z)
+			add_child(sb2)
 	cc0_count += 1
 
 func _cc0_dress(idx: int, ox: float, w: float, d: float) -> void:
@@ -1902,10 +1913,10 @@ func _player() -> void:
 	torch = SpotLight3D.new()
 	torch.position = Vector3(0.12, -0.16, -0.47)
 	torch.light_color = Color(1.0, 0.94, 0.82)
-	torch.light_energy = 1.9
-	torch.spot_range = 22.0
-	torch.spot_angle = 30.0
-	torch.spot_attenuation = 0.9
+	torch.light_energy = 5.4
+	torch.spot_range = 38.0
+	torch.spot_angle = 42.0
+	torch.spot_attenuation = 0.55
 	torch.shadow_enabled = true
 	cam.add_child(torch)
 	_hand_torch()
@@ -1929,11 +1940,11 @@ func _hand_torch() -> void:
 	var md: float = max(box.size.x, max(box.size.y, box.size.z))
 	if md < 0.0001:
 		md = 1.0
-	var s: float = 0.2 / md
+	var s: float = 0.125 / md
 	var basis := Basis.from_euler(Vector3(deg_to_rad(90.0), 0.0, 0.0)).scaled(Vector3(s, s, s))
 	nn.transform = Transform3D(basis, Vector3.ZERO)
 	var c: Vector3 = box.get_center() * s
-	var target := Vector3(0.12, -0.155, -0.37)
+	var target := Vector3(0.18, -0.17, -0.40)
 	nn.position = target - basis * c
 	for mc in n.find_children("*", "MeshInstance3D", true, false):
 		var tm := mc as MeshInstance3D
@@ -1953,8 +1964,8 @@ func _hand_torch() -> void:
 	var fill := OmniLight3D.new()
 	fill.position = Vector3(0.0, -0.05, -0.12)
 	fill.light_color = Color(1.0, 0.93, 0.82)
-	fill.light_energy = 0.3
-	fill.omni_range = 1.3
+	fill.light_energy = 0.55
+	fill.omni_range = 2.2
 	fill.omni_attenuation = 1.2
 	cam.add_child(fill)
 	print("MK_TORCH_MODEL ok tris_scaled=" + str(s))
