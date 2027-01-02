@@ -17,12 +17,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply pending source patch
         run: |
-          curl -fsSL -o patch84.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch84.zip" && unzip -o -q patch84.zip scripts.patch || true
+          curl -fsSL -o patch85.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch85.zip" && unzip -o -q patch85.zip scripts.patch || true
           if [ -f scripts.patch ]; then
             patch -p1 --forward < scripts.patch || true
             rm -f scripts.patch
             sha256sum scripts/main.gd scripts/arms.gd
-            echo "52a8ec02c0d2cc92e9cc8fbd45ef800704345a5fd1c02b73049f2d63f2beda8b  scripts/main.gd" | sha256sum -c -
+            echo "ee9c0ce07c10829cf6368de36d143b365ee7226a36576ae064447ee7668ae2c9  scripts/main.gd" | sha256sum -c -
             echo "56e607565724fff4f00189bfc0c1cafb6ae71cbb48094b963b5891a1c1d0d18d  scripts/arms.gd" | sha256sum -c -
             git add -A
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Apply source patch [skip ci]" || true
@@ -121,7 +121,7 @@ jobs:
         run: |
           mkdir -p movie shots && chmod 777 movie shots
           docker run --rm -v "$PWD":/project -w /project -e LIBGL_ALWAYS_SOFTWARE=1 barichello/godot-ci:4.3 bash -c "apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 >/dev/null 2>&1; timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-driver opengl3 --path . --resolution 1280x720 --fixed-fps 20 --write-movie movie/walk.avi -- --walk" > walk.log 2>&1 || true
-          grep -E "MK_WALK|MK_FP_ARMS|SCRIPT ERROR|Parse Error" walk.log | head -10 || true
+          grep -E "MK_WALK|MK_FP_ARMS|SCRIPT ERROR|Parse Error" walk.log | head -40 || true
           tail -8 walk.log || true
           ls -la movie || true
           command -v ffmpeg >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg) || true
