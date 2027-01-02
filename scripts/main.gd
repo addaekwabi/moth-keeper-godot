@@ -381,7 +381,7 @@ func _shot_run() -> void:
 		flare_btn.visible = true
 		flare_btn.disabled = false
 		flare_btn.modulate = Color(1, 1, 1, 0.94)
-	msg_label.text = "FLARE GUN — one shot. Q or the flare button."
+	msg_label.text = "FLARE GUN — one shot. Use the flare button."
 	msg_t = 8.0
 	await _shot_wait(2)
 	await _shot_save("flare_ready")
@@ -3449,10 +3449,10 @@ func _use() -> void:
 			flare_model.visible = true
 		if flare_btn != null:
 			flare_btn.set_meta("want_flare", true)
-		flare_btn.visible = true
+			flare_btn.visible = not pad_connected
 			flare_btn.disabled = false
 			flare_btn.modulate = Color(1, 1, 1, 0.94)
-		msg_label.text = "FLARE GUN — one shot. Q or the flare button."
+		msg_label.text = "FLARE GUN — one shot. Use the flare button."
 		msg_t = 4.0
 		return
 	var o: String = room_obj[chapter]
