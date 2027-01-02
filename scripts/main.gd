@@ -115,6 +115,13 @@ var reveal_t := 0.0
 var intro_bar: ProgressBar
 var intro_go: Button
 var intro_tw: Tween
+var pad_connected := false
+var pad_force := false
+var pad_t := 0.0
+var hint_label: Label
+var touch_btns: Array = []
+var controls_layer: CanvasLayer
+var controls_open := false
 var bot_i := 0
 var bot_stuck_t := 0.0
 var bot_last_pos := Vector3.ZERO
@@ -370,6 +377,7 @@ func _shot_run() -> void:
 	if flare_model != null:
 		flare_model.visible = true
 	if flare_btn != null:
+		flare_btn.set_meta("want_flare", true)
 		flare_btn.visible = true
 		flare_btn.disabled = false
 		flare_btn.modulate = Color(1, 1, 1, 0.94)
@@ -630,6 +638,18 @@ func _shot_run() -> void:
 	await _shot_wait(3)
 	await _shot_save("settings")
 	_close_settings()
+	_show_controls()
+	await _shot_wait(3)
+	await _shot_save("controls")
+	_close_controls()
+	pad_force = true
+	_apply_input_mode()
+	await _shot_wait(4)
+	await _shot_save("hints_gamepad")
+	pad_force = false
+	_apply_input_mode()
+	await _shot_wait(4)
+	await _shot_save("hints_touch")
 	_toggle_pause()
 	state = "playing"
 	player.position = Vector3(240.0, 0.3, -1.0)
@@ -2537,6 +2557,15 @@ func _ui() -> void:
 	msg_label.add_theme_font_size_override("font_size", 20)
 	msg_label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.7))
 	hud.add_child(msg_label)
+	hint_label = Label.new()
+	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	hint_label.offset_top = -34.0
+	hint_label.offset_bottom = -8.0
+	hint_label.add_theme_font_size_override("font_size", 15)
+	hint_label.add_theme_color_override("font_color", Color(0.86, 0.8, 0.68, 0.9))
+	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(hint_label)
 	card_layer = CanvasLayer.new()
 	card_layer.layer = 12
 	add_child(card_layer)
@@ -2580,22 +2609,28 @@ func _ui() -> void:
 	hud.add_child(joy_knob)
 	var pause_btn := _mk_icon_btn("ic_pause", 1.0, 0.0, 1.0, 0.0, -82.0, 16.0, -22.0, 76.0, 30)
 	pause_btn.pressed.connect(_toggle_pause)
+	touch_btns.append(pause_btn)
 	var use_btn := _mk_icon_btn("ic_hand", 1.0, 1.0, 1.0, 1.0, -136.0, -136.0, -24.0, -24.0, 56)
 	use_btn.button_down.connect(_use_down)
 	use_btn.button_up.connect(_use_up)
 	use_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	touch_btns.append(use_btn)
 	var light_btn := _mk_icon_btn("ic_torch", 1.0, 1.0, 1.0, 1.0, -136.0, -244.0, -40.0, -148.0, 52)
 	light_btn.pressed.connect(_toggle_torch)
+	touch_btns.append(light_btn)
 	var run_btn2 := _mk_icon_btn("ic_run", 1.0, 1.0, 1.0, 1.0, -244.0, -136.0, -148.0, -40.0, 52)
 	run_btn = run_btn2
 	run_btn.pressed.connect(_toggle_run)
+	touch_btns.append(run_btn2)
 	crouch_btn = _mk_icon_btn("ic_crouch", 0.0, 1.0, 0.0, 1.0, 22.0, -120.0, 118.0, -24.0, 52)
 	crouch_btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	crouch_btn.pressed.connect(_toggle_crouch)
+	touch_btns.append(crouch_btn)
 	flare_btn = _mk_icon_btn("ic_flare", 1.0, 1.0, 1.0, 1.0, -334.0, -136.0, -252.0, -54.0, 44)
 	flare_btn.visible = false
 	flare_btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	flare_btn.pressed.connect(_fire_flare)
+	touch_btns.append(flare_btn)
 	pause_layer = CanvasLayer.new()
 	pause_layer.layer = 10
 	add_child(pause_layer)
@@ -2616,8 +2651,10 @@ func _ui() -> void:
 	ptitle.add_theme_font_size_override("font_size", 54)
 	ptitle.add_theme_color_override("font_color", Color(0.95, 0.9, 0.77))
 	pbox.add_child(ptitle)
-	pres_btn = _menu_button("RESUME", pbox, 26)
+	pres_btn = _menu_button("RESUME", pbox, 30)
 	pres_btn.pressed.connect(_toggle_pause)
+	var pctr := _menu_button("CONTROLS", pbox, 24)
+	pctr.pressed.connect(_show_controls)
 	pset_btn = _menu_button("SETTINGS", pbox, 22)
 	pset_btn.pressed.connect(_open_settings)
 	prestart_btn = _menu_button("RESTART CHAPTER", pbox, 22)
@@ -2641,7 +2678,7 @@ func _ui() -> void:
 	end_title = Label.new()
 	end_title.text = "CAUGHT"
 	end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	end_title.add_theme_font_size_override("font_size", 60)
+	end_title.add_theme_font_size_override("font_size", 96)
 	end_title.add_theme_color_override("font_color", Color(0.95, 0.85, 0.77))
 	ebox.add_child(end_title)
 	end_body = Label.new()
@@ -2650,12 +2687,12 @@ func _ui() -> void:
 	end_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	end_body.custom_minimum_size = Vector2(760, 0)
 	end_body.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	end_body.add_theme_font_size_override("font_size", 20)
+	end_body.add_theme_font_size_override("font_size", 26)
 	end_body.add_theme_color_override("font_color", Color(0.86, 0.81, 0.73))
 	ebox.add_child(end_body)
 	var retry := Button.new()
 	retry.text = "TRY AGAIN"
-	retry.custom_minimum_size = Vector2(340, 68)
+	retry.custom_minimum_size = Vector2(460, 84)
 	retry.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_style_btn(retry, 24, true)
 	retry.pressed.connect(_end_button)
@@ -2736,31 +2773,33 @@ func _ui() -> void:
 	var mtitle := Label.new()
 	mtitle.text = "THE MOTH KEEPER"
 	mtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mtitle.add_theme_font_size_override("font_size", 74)
+	mtitle.add_theme_font_size_override("font_size", 100)
 	mtitle.add_theme_color_override("font_color", Color(0.96, 0.91, 0.78))
 	mbox.add_child(mtitle)
 	var mline := ColorRect.new()
 	mline.color = Color(0.62, 0.5, 0.34, 0.9)
-	mline.custom_minimum_size = Vector2(420, 3)
+	mline.custom_minimum_size = Vector2(760, 4)
 	mline.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	mbox.add_child(mline)
 	var msub := Label.new()
 	msub.text = "One night. One house. Keep the light."
 	msub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	msub.add_theme_font_size_override("font_size", 22)
+	msub.add_theme_font_size_override("font_size", 28)
 	msub.add_theme_color_override("font_color", Color(0.78, 0.66, 0.5))
 	mbox.add_child(msub)
 	play_btn = _menu_button("PLAY", mbox, 30)
-	play_btn.custom_minimum_size = Vector2(380, 78)
+	play_btn.custom_minimum_size = Vector2(560, 92)
 	play_btn.pressed.connect(_start_game)
-	var mset := _menu_button("SETTINGS", mbox, 22)
+	var mctr := _menu_button("CONTROLS", mbox, 24)
+	mctr.pressed.connect(_show_controls)
+	var mset := _menu_button("SETTINGS", mbox, 24)
 	mset.pressed.connect(_open_settings)
 	var mquit := _menu_button("QUIT", mbox, 20)
 	mquit.pressed.connect(func() -> void: get_tree().quit())
 	var mhelp := Label.new()
-	mhelp.text = "WASD move · Shift run · C crouch · F torch · E use · Esc pause\nGamepad: left stick move · right stick look · A use · X torch · B crouch · Y run · Start pause\nTouch: left half joystick, right half look. She hears you run. Hide in wardrobes."
+	mhelp.text = "Gamepad or touch — controls switch automatically"
 	mhelp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mhelp.add_theme_font_size_override("font_size", 15)
+	mhelp.add_theme_font_size_override("font_size", 18)
 	mhelp.add_theme_color_override("font_color", Color(0.6, 0.58, 0.66))
 	mbox.add_child(mhelp)
 	var mver := Label.new()
@@ -2770,6 +2809,7 @@ func _ui() -> void:
 	mver.add_theme_color_override("font_color", Color(0.42, 0.4, 0.48))
 	mbox.add_child(mver)
 	_build_settings_ui()
+	_build_controls_ui()
 	_build_trans_ui()
 
 func _btn_box(bg: Color, edge: Color, ew: int) -> StyleBoxFlat:
@@ -2807,7 +2847,7 @@ func _style_btn(b: Button, fs: int, primary := false) -> void:
 func _menu_button(txt: String, parent: Control, fs: int) -> Button:
 	var b := Button.new()
 	b.text = txt
-	b.custom_minimum_size = Vector2(360, 64)
+	b.custom_minimum_size = Vector2(560, 80)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_style_btn(b, fs, fs >= 28)
 	parent.add_child(b)
@@ -2829,7 +2869,7 @@ func _build_settings_ui() -> void:
 	var ttl := Label.new()
 	ttl.text = "SETTINGS"
 	ttl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ttl.add_theme_font_size_override("font_size", 48)
+	ttl.add_theme_font_size_override("font_size", 72)
 	ttl.add_theme_color_override("font_color", Color(0.95, 0.9, 0.77))
 	box.add_child(ttl)
 	set_sens_slider = _slider_row(box, "Look sensitivity", 0.3, 2.5, 0.05, set_sens)
@@ -2863,6 +2903,53 @@ func _build_settings_ui() -> void:
 	var back := _menu_button("BACK", box, 22)
 	back.pressed.connect(_close_settings)
 	settings_layer.visible = false
+
+func _build_controls_ui() -> void:
+	controls_layer = CanvasLayer.new()
+	controls_layer.layer = 17
+	add_child(controls_layer)
+	var cdim := ColorRect.new()
+	cdim.color = Color(0.02, 0.01, 0.03, 0.94)
+	cdim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	controls_layer.add_child(cdim)
+	var cbox := VBoxContainer.new()
+	cbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	cbox.add_theme_constant_override("separation", 16)
+	cdim.add_child(cbox)
+	var ctitle := Label.new()
+	ctitle.text = "CONTROLS"
+	ctitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ctitle.add_theme_font_size_override("font_size", 72)
+	ctitle.add_theme_color_override("font_color", Color(0.96, 0.91, 0.78))
+	cbox.add_child(ctitle)
+	var ghead := Label.new()
+	ghead.text = "GAMEPAD (shown automatically when a controller connects)"
+	ghead.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ghead.add_theme_font_size_override("font_size", 22)
+	ghead.add_theme_color_override("font_color", Color(0.9, 0.68, 0.38))
+	cbox.add_child(ghead)
+	var gbody := Label.new()
+	gbody.text = "Left stick  Move        Right stick  Look\nⒶ  Use / Open / Take / Hide        Ⓧ  Torch\nⒷ  Crouch        Ⓨ  Run        START  Pause"
+	gbody.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gbody.add_theme_font_size_override("font_size", 26)
+	gbody.add_theme_color_override("font_color", Color(0.9, 0.86, 0.76))
+	cbox.add_child(gbody)
+	var thead := Label.new()
+	thead.text = "TOUCH (on-screen buttons, shown when no controller is connected)"
+	thead.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	thead.add_theme_font_size_override("font_size", 22)
+	thead.add_theme_color_override("font_color", Color(0.9, 0.68, 0.38))
+	cbox.add_child(thead)
+	var tbody := Label.new()
+	tbody.text = "Drag left side  Move        Drag right side  Look\nHand button  Use / Open / Take / Hide\nTorch button  Torch        Run button  Run        Crouch button  Crouch\nTop-right  Pause"
+	tbody.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tbody.add_theme_font_size_override("font_size", 24)
+	tbody.add_theme_color_override("font_color", Color(0.9, 0.86, 0.76))
+	cbox.add_child(tbody)
+	var cback := _menu_button("BACK", cbox, 24)
+	cback.pressed.connect(_close_controls)
+	controls_layer.visible = false
 
 func _slider_row(parent: Control, label_text: String, mn: float, mx: float, step: float, val: float) -> HSlider:
 	var row := HBoxContainer.new()
@@ -2997,6 +3084,43 @@ func _start_transition(i: int) -> void:
 func _say(s: String) -> void:
 	msg_label.text = s
 	msg_t = 3.2
+
+func _input_mode_tick(delta: float) -> void:
+	pad_t -= delta
+	if pad_t <= 0.0:
+		pad_t = 0.35
+		_apply_input_mode()
+
+func _apply_input_mode() -> void:
+	var pc: bool = pad_force or Input.get_connected_joypads().size() > 0
+	if pc != pad_connected:
+		pad_connected = pc
+	for b in touch_btns:
+		if b != null and is_instance_valid(b):
+			if b == flare_btn:
+				(b as Button).visible = b.get_meta("want_flare", false) and not pad_connected and not hiding
+			else:
+				(b as Button).visible = not pad_connected
+	if hint_label != null:
+		if pad_connected:
+			hint_label.text = "Ⓐ Use    Ⓧ Torch    Ⓑ Crouch    Ⓨ Run    START Pause"
+		else:
+			hint_label.text = "Left stick move · Right side look · Buttons below"
+
+func _act(what: String) -> String:
+	if pad_connected:
+		return "Press Ⓐ to " + what
+	return "Tap USE to " + what
+
+func _show_controls() -> void:
+	if controls_layer != null:
+		controls_layer.visible = true
+		controls_open = true
+
+func _close_controls() -> void:
+	if controls_layer != null:
+		controls_layer.visible = false
+		controls_open = false
 
 func _show_menu() -> void:
 	state = "menu"
@@ -3324,7 +3448,8 @@ func _use() -> void:
 		if flare_model != null:
 			flare_model.visible = true
 		if flare_btn != null:
-			flare_btn.visible = true
+			flare_btn.set_meta("want_flare", true)
+		flare_btn.visible = true
 			flare_btn.disabled = false
 			flare_btn.modulate = Color(1, 1, 1, 0.94)
 		msg_label.text = "FLARE GUN — one shot. Q or the flare button."
@@ -3850,6 +3975,7 @@ func _smoke_tick() -> void:
 		return
 
 func _process(delta: float) -> void:
+	_input_mode_tick(delta)
 	if play_mode:
 		_bot_tick(delta)
 	if flare_stag > 0.0:
@@ -3915,7 +4041,7 @@ func _process(delta: float) -> void:
 				msg_label.text = ""
 		else:
 			var dd: float = Vector2(player.position.x - EX_DOOR.x, player.position.z - EX_DOOR.z).length()
-			msg_label.text = "E / USE - open the door" if dd < 3.8 else "Walk to the house"
+			msg_label.text = _act("open the door") if dd < 3.8 else "Walk to the house"
 		if heart.stream != null and heart.playing:
 			heart.volume_db = -40.0
 		return
@@ -4073,21 +4199,21 @@ func _process(delta: float) -> void:
 	elif msg_t <= 0.0:
 		var p := ""
 		if hiding:
-			p = "E / USE - leave the wardrobe"
+			p = _act("leave the wardrobe")
 		elif not obj_done and o == "key" and room_nodes[0].has("node") and _near(room_nodes[0].get("node").position, 2.0):
-			p = "E - take the key"
+			p = _act("take the key")
 		elif not obj_done and o == "fuse" and room_nodes[1].has("node") and _near(room_nodes[1].get("node").position, 2.4):
-			p = "E - throw the fuse"
+			p = _act("throw the fuse")
 		elif not obj_done and o == "lantern" and room_nodes[2].has("node") and _near(room_nodes[2].get("node").position, 2.2):
-			p = "E - take the lantern"
+			p = _act("take the lantern")
 		elif not obj_done and o == "phone" and room_nodes[3].has("node") and _near(room_nodes[3].get("node").position, 2.6):
-			p = "Hold E / USE - call for help"
+			p = ("Hold Ⓐ to call for help" if pad_connected else "Hold USE to call for help")
 		elif not obj_done and o == "window" and room_nodes[4].has("node") and _near(room_nodes[4].get("node").position, 2.4):
-			p = "E - climb out"
+			p = _act("climb out")
 		elif obj_done and chapter < 4 and _near(room_doors[chapter].position, 2.4):
-			p = "E - open the door"
+			p = _act("open the door")
 		elif _nearest_spot() >= 0:
-			p = "E - hide in the wardrobe"
+			p = _act("hide in the wardrobe")
 		msg_label.text = p
 	moth_t += delta
 	if not rig.is_empty():
