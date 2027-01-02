@@ -181,6 +181,7 @@ var movie_mode := false
 var house_mode := false
 var walk_mode := false
 var fp_arms: Node3D = null
+var torch_model: Node3D = null
 var mothclean_mode := false
 var movie_t := 0.0
 var movie_done := {}
@@ -2040,8 +2041,9 @@ func _hand_torch() -> void:
 	var basis := Basis.from_euler(Vector3(deg_to_rad(90.0), 0.0, 0.0)).scaled(Vector3(s, s, s))
 	nn.transform = Transform3D(basis, Vector3.ZERO)
 	var c: Vector3 = box.get_center() * s
-	var target := Vector3(0.18, -0.17, -0.40)
+	var target := Vector3(0.205, -0.335, -0.40)
 	nn.position = target - basis * c
+	torch_model = nn
 	for mc in n.find_children("*", "MeshInstance3D", true, false):
 		var tm := mc as MeshInstance3D
 		tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -4709,7 +4711,12 @@ func _build_web_mansion(bx: float) -> void:
 	var gold_m := mat(Color(0.76, 0.6, 0.32), 0.3, "", Vector3.ONE, "", 0.8)
 	var hall_m := mat(Color(0.66, 0.61, 0.5), 0.55, "tile_c.jpg", Vector3(3, 3, 3), "tile_n.jpg")
 	var crystal_m := emit_mat(Color(0.95, 0.88, 0.7), Color(1.0, 0.82, 0.5), 1.6, 0.4)
-	var win_m := emit_mat(Color(0.5, 0.48, 0.42), Color(0.62, 0.54, 0.4), 0.42, 0.45)
+	var win_m := StandardMaterial3D.new()
+	win_m.albedo_color = Color(0.55, 0.64, 0.78, 0.20)
+	win_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	win_m.roughness = 0.06
+	win_m.metallic = 0.15
+	win_m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var red_m := mat(Color(0.42, 0.1, 0.12), 0.95)
 	var rug_cols: Array = [Color(0.12, 0.2, 0.32), Color(0.42, 0.1, 0.12), Color(0.14, 0.28, 0.22), Color(0.5, 0.38, 0.22)]
 	for f in range(2):
@@ -4768,6 +4775,7 @@ func _build_web_mansion(bx: float) -> void:
 							openz = true
 					_wh_wall(Vector3(bx2, f * H + H * 0.5, bz2), 8.0, 0.3, false, openz, ext, wall_m, trim_m, win_m)
 	_wh_furnish(bx)
+	_wh_exterior(bx)
 	# roofs, atrium ceiling, stair, columns, gallery balustrade
 	prop(Vector3(44, 0.3, 44), Vector3(bx + 4.0, 9.15, 4.0), trim_m)
 	prop(Vector3(42, 0.1, 42), Vector3(bx + 4.0, 8.96, 4.0), mat(Color(0.7, 0.65, 0.56), 0.95))
@@ -4816,15 +4824,25 @@ func _wh_wall(pos: Vector3, length: float, th: float, along_x: bool, doorway: bo
 	var H := 4.5
 	var yy: float = pos.y - H * 0.5
 	if not doorway:
-		var sz3 := Vector3(length, H, th) if along_x else Vector3(th, H, length)
-		solid(sz3, pos, wm)
 		if exterior:
+			var ow := 2.06
+			var axv := Vector3(1, 0, 0) if along_x else Vector3(0, 0, 1)
+			solid(Vector3(ow, 0.93, th) if along_x else Vector3(th, 0.93, ow), Vector3(pos.x, yy + 0.465, pos.z), wm)
+			var hh2: float = H - 3.07
+			solid(Vector3(ow, hh2, th) if along_x else Vector3(th, hh2, ow), Vector3(pos.x, yy + 3.07 + hh2 * 0.5, pos.z), wm)
+			var sg2: float = (length - ow) * 0.5
+			var szo2 := Vector3(sg2, H, th) if along_x else Vector3(th, H, sg2)
+			for sgn2 in [-1.0, 1.0]:
+				solid(szo2, pos + axv * (sgn2 * (ow * 0.5 + sg2 * 0.5)), wm)
 			var wp := Vector3(pos.x, yy + 2.0, pos.z + (0.18 if pos.z < 0.0 else -0.18)) if along_x else Vector3(pos.x + (0.18 if pos.x < 0.0 else -0.18), yy + 2.0, pos.z)
 			var wnrm := Vector3(0.0, 0.0, 1.0) if along_x else Vector3(1.0, 0.0, 0.0)
 			prop(Vector3(2.06, 2.14, 0.1) if along_x else Vector3(0.1, 2.14, 2.06), wp, tm)
-			prop(Vector3(1.74, 1.82, 0.05) if along_x else Vector3(0.05, 1.82, 1.74), wp + wnrm * 0.04, winm)
-			prop(Vector3(0.055, 1.82, 0.08) if along_x else Vector3(0.08, 1.82, 0.055), wp + wnrm * 0.06, tm)
-			prop(Vector3(1.74, 0.055, 0.08) if along_x else Vector3(0.08, 0.055, 1.74), wp + wnrm * 0.06, tm)
+			prop(Vector3(1.86, 1.94, 0.03) if along_x else Vector3(0.03, 1.94, 1.86), wp + wnrm * 0.02, winm)
+			prop(Vector3(0.055, 1.94, 0.08) if along_x else Vector3(0.08, 1.94, 0.055), wp + wnrm * 0.05, tm)
+			prop(Vector3(1.86, 0.055, 0.08) if along_x else Vector3(0.08, 0.055, 1.86), wp + wnrm * 0.05, tm)
+			return
+		var sz3 := Vector3(length, H, th) if along_x else Vector3(th, H, length)
+		solid(sz3, pos, wm)
 		return
 	var gw := 2.6
 	var seg: float = (length - gw) * 0.5
@@ -4855,6 +4873,8 @@ func _house_run() -> void:
 		world_env.fog_density = 0.003
 		world_env.ambient_light_energy = 0.8
 		world_env.ambient_light_color = Color(0.44, 0.4, 0.42)
+		world_env.background_mode = Environment.BG_COLOR
+		world_env.background_color = Color(0.015, 0.02, 0.045)
 	hud.visible = false
 	torch_on = false
 	if torch != null:
@@ -4926,7 +4946,10 @@ func _house_run() -> void:
 
 # ==== continuous cinematic walkthrough of the new two-storey house (recorded with --write-movie) ====
 var walk_path: Array = [
-	[4.0, -24.0, 1.75, 4.0, -12.0, 1.2],
+	[4.0, -47.0, 1.75, 4.0, -16.0, 2.2],
+	[4.0, -33.0, 1.75, 4.0, -16.0, 1.4],
+	[4.0, -22.5, 1.75, 4.0, -16.0, 0.5],
+	[4.0, -16.5, 1.75, 4.0, -10.0, 0.0],
 	[4.0, -13.0, 1.75, 4.0, -4.0, 0.0],
 	[4.0, -3.0, 1.75, 4.0, 6.0, 0.0],
 	[4.0, 6.5, 1.75, 0.0, 10.0, 0.0],
@@ -4969,6 +4992,8 @@ func _walk_run() -> void:
 		world_env.fog_density = 0.003
 		world_env.ambient_light_energy = 0.8
 		world_env.ambient_light_color = Color(0.44, 0.4, 0.42)
+		world_env.background_mode = Environment.BG_COLOR
+		world_env.background_color = Color(0.015, 0.02, 0.045)
 	hud.visible = true
 	torch_on = true
 	if torch != null:
@@ -4991,7 +5016,6 @@ func _walk_run() -> void:
 	cam.fov = 76.0
 	state = "paused"
 	hud.visible = true
-	hud.modulate.a = 1.0
 	print("MK_WALK_HUD_START hud=" + str(hud.visible) + " obj=" + str(obj_label.visible))
 	await _shot_wait(6)
 	var frames := 0
@@ -5022,7 +5046,7 @@ func _walk_run() -> void:
 			if not hud.visible:
 				hud.visible = true
 			if frames % 60 == 0:
-				print("MK_WALK_HUD frame=" + str(frames) + " hud=" + str(hud.visible) + " alpha=" + str(hud.modulate.a) + " obj=" + str(obj_label.visible))
+				print("MK_WALK_HUD frame=" + str(frames) + " hud=" + str(hud.visible) + " obj=" + str(obj_label.visible))
 			var k: float = clampf(tt / dur, 0.0, 1.0)
 			var ks: float = k * k * (3.0 - 2.0 * k)
 			var px: float = lerpf(float(a[0]), float(b[0]), ks)
@@ -5097,7 +5121,7 @@ func _attach_fp_arms() -> void:
 	if ar0 != null and "inst" in ar0 and ar0.inst != null:
 		ar0.inst.visible = false
 	for ch in cam.get_children():
-		if ch == fp_arms:
+		if ch == fp_arms or ch == torch_model:
 			continue
 		if ch is MeshInstance3D:
 			ch.visible = false
@@ -5106,6 +5130,8 @@ func _attach_fp_arms() -> void:
 				var mi := mc as MeshInstance3D
 				if mi != null and not fp_arms.is_ancestor_of(mi):
 					mi.visible = false
+	if torch != null:
+		torch.position = Vector3(0.205, -0.36, -0.50)
 	print("MK_FP_ARMS loaded=true size=" + str(snappedf(bb.size.x, 0.01)) + "," + str(snappedf(bb.size.y, 0.01)) + "," + str(snappedf(bb.size.z, 0.01)) + " scale=" + str(snappedf(sc, 0.0001)))
 
 func _wh_furnish(bx: float) -> void:
@@ -5144,3 +5170,78 @@ func _wh_furnish(bx: float) -> void:
 					items = [["table", -1.6, 1.8, 0.3], ["stool", -1.4, -0.2, 0.0], ["wardrobe", 2.9, 2.6, -PI * 0.5]]
 				for it in items:
 					_cc0(str(it[0]), Vector3(cx + float(it[1]), y0, cz + float(it[2])), float(it[3]))
+
+
+func _wh_cyl(r: float, h: float, pos: Vector3, m: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = h
+	mi.mesh = cm
+	mi.material_override = m
+	mi.position = pos
+	add_child(mi)
+	return mi
+
+func _wh_exterior(bx: float) -> void:
+	var grass := mat(Color(0.045, 0.07, 0.045), 0.95)
+	var gravel := mat(Color(0.15, 0.14, 0.13), 0.9)
+	var stone := mat(Color(0.42, 0.4, 0.37), 0.85)
+	var iron := mat(Color(0.05, 0.05, 0.06), 0.45, "", Vector3.ONE, "", 0.7)
+	var walnut := mat(Color(0.16, 0.1, 0.06), 0.55)
+	var brass := mat(Color(0.75, 0.58, 0.25), 0.3, "", Vector3.ONE, "", 0.8)
+	var water := mat(Color(0.08, 0.14, 0.2), 0.05, "", Vector3.ONE, "", 0.4)
+	var hedge := mat(Color(0.04, 0.09, 0.045), 0.95)
+	var lampem := emit_mat(Color(1.0, 0.8, 0.5), Color(1.0, 0.75, 0.42), 2.2, 0.4)
+	# grounds and drive
+	prop(Vector3(150, 0.1, 150), Vector3(bx + 4.0, -0.09, -10.0), grass)
+	prop(Vector3(5.6, 0.04, 44.0), Vector3(bx + 4.0, 0.02, -37.0), gravel)
+	prop(Vector3(30.0, 0.03, 30.0), Vector3(bx + 4.0, 0.015, -30.0), mat(Color(0.05, 0.075, 0.05), 0.95))
+	# terrace and steps
+	prop(Vector3(16.0, 0.24, 5.6), Vector3(bx + 4.0, 0.12, -18.8), stone)
+	prop(Vector3(6.0, 0.16, 1.0), Vector3(bx + 4.0, 0.08, -22.1), stone)
+	prop(Vector3(7.0, 0.08, 1.0), Vector3(bx + 4.0, 0.04, -23.0), stone)
+	# portico columns, entablature, pediment, open double doors, lamps
+	for pcx in [-5.8, -2.5, 2.5, 5.8]:
+		prop(Vector3(0.72, 7.4, 0.72), Vector3(bx + 4.0 + pcx, 3.7, -17.1), mat(Color(0.78, 0.76, 0.72), 0.45))
+		prop(Vector3(0.95, 0.3, 0.95), Vector3(bx + 4.0 + pcx, 7.55, -17.1), stone)
+	prop(Vector3(13.0, 0.7, 1.7), Vector3(bx + 4.0, 7.95, -17.1), mat(Color(0.8, 0.78, 0.74), 0.5))
+	prop(Vector3(9.0, 0.5, 1.3), Vector3(bx + 4.0, 8.55, -17.1), mat(Color(0.76, 0.74, 0.7), 0.5))
+	prop(Vector3(4.6, 0.45, 1.1), Vector3(bx + 4.0, 9.02, -17.1), mat(Color(0.72, 0.7, 0.66), 0.5))
+	for dl in [-1.0, 1.0]:
+		prop(Vector3(1.35, 3.55, 0.14), Vector3(bx + 4.0 + dl * 1.95, 1.92, -15.55), walnut)
+		prop(Vector3(0.12, 0.5, 0.12), Vector3(bx + 4.0 + dl * 1.45, 1.65, -15.45), brass)
+		prop(Vector3(0.8, 0.28, 0.4), Vector3(bx + 4.0 + dl * 1.95, 2.3, -15.44), mat(Color(0.2, 0.13, 0.08), 0.5))
+		prop(Vector3(0.34, 0.5, 0.34), Vector3(bx + 4.0 + dl * 1.5, 3.42, -15.4), lampem)
+		wh_light(Vector3(bx + 4.0 + dl * 1.5, 3.4, -15.0), 1.8, 12.0, Color(1.0, 0.78, 0.5))
+	for hx in [-10.5, 10.5]:
+		prop(Vector3(1.4, 1.05, 2.6), Vector3(bx + 4.0 + hx, 0.52, -18.6), hedge)
+	# fountain
+	var fx: float = bx + 4.0
+	var fz: float = -28.0
+	_wh_cyl(2.7, 0.55, Vector3(fx, 0.275, fz), stone)
+	_wh_cyl(2.35, 0.1, Vector3(fx, 0.55, fz), water)
+	_wh_cyl(0.38, 1.9, Vector3(fx, 1.5, fz), stone)
+	_wh_cyl(1.15, 0.18, Vector3(fx, 2.5, fz), stone)
+	_wh_cyl(0.95, 0.08, Vector3(fx, 2.6, fz), water)
+	_wh_cyl(0.14, 0.7, Vector3(fx, 3.0, fz), stone)
+	# drive lamps
+	for lz in [-24.5, -34.0, -43.5]:
+		for ls in [-3.6, 3.6]:
+			prop(Vector3(0.24, 2.3, 0.24), Vector3(fx + ls, 1.15, lz), iron)
+			prop(Vector3(0.38, 0.44, 0.38), Vector3(fx + ls, 2.48, lz), lampem)
+			wh_light(Vector3(fx + ls, 2.5, lz), 1.4, 11.0, Color(1.0, 0.78, 0.52))
+	# estate walls and iron gates
+	for ws in [-1.0, 1.0]:
+		prop(Vector3(0.6, 2.3, 40.0), Vector3(fx + ws * 13.5, 1.15, -36.0), stone)
+		prop(Vector3(13.2, 2.3, 0.6), Vector3(fx + ws * 7.2, 1.15, -52.0), stone)
+		prop(Vector3(1.05, 3.4, 1.05), Vector3(fx + ws * 3.1, 1.7, -52.0), stone)
+		prop(Vector3(0.4, 0.5, 0.4), Vector3(fx + ws * 3.1, 3.62, -52.0), lampem)
+		wh_light(Vector3(fx + ws * 3.1, 3.6, -51.4), 1.6, 12.0, Color(1.0, 0.78, 0.5))
+		for gb in range(7):
+			var gxo: float = ws * (0.35 + gb * 0.38)
+			prop(Vector3(0.07, 2.7, 0.07), Vector3(fx + gxo, 1.35, -52.0), iron)
+		prop(Vector3(2.75, 0.09, 0.09), Vector3(fx + ws * 1.65, 1.2, -52.0), iron)
+		prop(Vector3(2.75, 0.09, 0.09), Vector3(fx + ws * 1.65, 2.3, -52.0), iron)
+	prop(Vector3(3.4, 0.3, 0.3), Vector3(fx, 3.1, -52.0), iron)
