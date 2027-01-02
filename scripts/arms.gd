@@ -417,6 +417,31 @@ func _upgrade_moth(cur: Node) -> void:
 			st.visible = false
 			src_mi.visible = true
 			moth_bill_on = false
+			var base_sm = null
+			for mh2 in mobj.find_children("*", "MeshInstance3D", true, false):
+				var sm2 = (mh2 as MeshInstance3D).get_active_material(0)
+				if sm2 is StandardMaterial3D:
+					base_sm = sm2
+					break
+			if base_sm != null:
+				var dm := base_sm.duplicate() as StandardMaterial3D
+				dm.albedo_color = Color(0.80, 0.78, 0.74)
+				dm.roughness = 0.86
+				dm.metallic = 0.0
+				dm.emission_enabled = false
+				dm.rim_enabled = false
+				for mh2 in mobj.find_children("*", "MeshInstance3D", true, false):
+					var mi2 := mh2 as MeshInstance3D
+					if mi2.mesh != null:
+						for si3 in range(mi2.mesh.get_surface_count()):
+							mi2.set_surface_override_material(si3, dm)
+			var tree := (mo as Node).get_tree()
+			if tree != null and tree.current_scene != null:
+				for lnode in tree.current_scene.find_children("*", "Light3D", true, false):
+					var lt := lnode as Light3D
+					lt.light_cull_mask = lt.light_cull_mask & ~2
+					if lt.light_cull_mask == 0:
+						lt.light_cull_mask = 1
 			print("MK_MOTH_CLEAN_RIG on")
 		elif ResourceLoader.exists("res://assets/tex/moth_blender.jpg"):
 			src_mi.visible = false
@@ -471,7 +496,7 @@ void fragment() {
 	(mo as Node3D).add_child(glow)
 	var mkey := OmniLight3D.new()
 	mkey.light_color = Color(1.0, 0.9, 0.8)
-	mkey.light_energy = 0.55
+	mkey.light_energy = 0.38
 	mkey.omni_range = 4.8
 	mkey.omni_attenuation = 1.3
 	mkey.light_cull_mask = 2
