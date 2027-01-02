@@ -3099,6 +3099,7 @@ func _end_game(won: bool) -> void:
 	if won:
 		wcine_on = true
 		wcine_t = 0.0
+		end_layer.get_meta("dim").visible = false
 		wcine_yaw = yaw
 		var wn = room_nodes[4].get("node") if room_nodes.size() > 4 else null
 		if wn != null and is_instance_valid(wn):
