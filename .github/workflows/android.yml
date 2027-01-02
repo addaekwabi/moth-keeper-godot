@@ -17,12 +17,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply pending source patch
         run: |
-          curl -fsSL -o patch57.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch57.zip" && unzip -o -q patch57.zip scripts.patch || true
+          curl -fsSL -o patch58.zip "https://github.com/addaekwabi/moth-keeper-godot/releases/download/apk-latest/patch58.zip" && unzip -o -q patch58.zip scripts.patch || true
           if [ -f scripts.patch ]; then
             patch -p1 --forward < scripts.patch || true
             rm -f scripts.patch
             sha256sum scripts/main.gd scripts/arms.gd
-            echo "069d06e71545b2c34c996ae0d54d7b7c647bae30c1398577a74c86825b76b287  scripts/main.gd" | sha256sum -c -
+            echo "38c6c2d44ccc955a70eec436ac140e273ec5bf7ae49930dabdd3e9cac34512a1  scripts/main.gd" | sha256sum -c -
             echo "368f65c5fdf44e7565ebc7754ccb066e2d19863b0050378fb05235547a6b4244  scripts/arms.gd" | sha256sum -c -
             git add -A
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Apply source patch [skip ci]" || true
@@ -87,7 +87,7 @@ jobs:
           if ! grep -q "SMOKE_OK" smoke.log; then echo "smoke run did not finish all five chapters"; exit 1; fi
           if ! grep -q "MK_VOICE total=32 missing=0" smoke.log; then echo "voice pack incomplete"; grep "MK_VOICE" smoke.log || true; exit 1; fi
           if ! grep -q "MK_ALT_STALKER loaded=true" smoke.log; then echo "cc0 alt stalker missing"; grep "MK_ALT_STALKER" smoke.log || true; exit 1; fi
-          if ! grep -q "MK_CC0_PROPS total=20 missing=0" smoke.log; then echo "cc0 props incomplete"; grep "MK_CC0_PROPS" smoke.log || true; exit 1; fi
+          if ! grep -q "MK_CC0_PROPS total=24 missing=0" smoke.log; then echo "cc0 props incomplete"; grep "MK_CC0_PROPS" smoke.log || true; exit 1; fi
           if ! grep -q "MK_MOTH_CLEAN_RIG on" smoke.log; then echo "her clean rig is not active in game"; grep "MK_MOTH" smoke.log || true; exit 1; fi
           echo "smoke: all five chapters passed"
       - name: Playtest bot (real movement walkthrough)
