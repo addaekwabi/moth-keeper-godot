@@ -509,14 +509,14 @@ func _shot_run() -> void:
 	hud.visible = false
 	var kl := OmniLight3D.new()
 	kl.light_color = Color(1.0, 0.95, 0.88)
-	kl.light_energy = 3.1
+	kl.light_energy = 0.75
 	kl.omni_range = 12.0
 	kl.omni_attenuation = 1.2
 	kl.position = Vector3(998.6, 3.2, 11.6)
 	add_child(kl)
 	var fl := OmniLight3D.new()
 	fl.light_color = Color(0.82, 0.87, 1.0)
-	fl.light_energy = 1.5
+	fl.light_energy = 0.3
 	fl.omni_range = 12.0
 	fl.omni_attenuation = 1.2
 	fl.position = Vector3(1001.4, 2.0, 10.2)
@@ -790,7 +790,7 @@ func _mothclean_run() -> void:
 	n3.position = Vector3(0.0, 0.0, 6.5)
 	var kl := OmniLight3D.new()
 	kl.light_color = Color(1.0, 0.95, 0.88)
-	kl.light_energy = 1.15
+	kl.light_energy = 1.55
 	kl.omni_range = 14.0
 	kl.position = Vector3(-1.6, 2.4, 9.6)
 	add_child(kl)
@@ -1999,6 +1999,7 @@ func _player() -> void:
 	torch.spot_angle = 42.0
 	torch.spot_attenuation = 0.9
 	torch.shadow_enabled = true
+	torch.light_cull_mask = 1
 	cam.add_child(torch)
 	_hand_torch()
 	_flare_model()
@@ -2045,33 +2046,33 @@ func _hand_torch() -> void:
 	var fill := OmniLight3D.new()
 	fill.position = Vector3(0.0, -0.05, -0.12)
 	fill.light_color = Color(1.0, 0.93, 0.82)
-	fill.light_energy = 0.55
+	fill.light_energy = 0.30
 	fill.omni_range = 2.2
 	fill.omni_attenuation = 1.2
 	cam.add_child(fill)
 	var skin := StandardMaterial3D.new()
-	skin.albedo_color = Color(0.58, 0.45, 0.38)
+	skin.albedo_color = Color(0.40, 0.31, 0.26)
 	skin.roughness = 0.72
 	skin.rim_enabled = true
 	skin.rim = 0.35
 	var hand := MeshInstance3D.new()
 	var hcaps := CapsuleMesh.new()
-	hcaps.radius = 0.032
-	hcaps.height = 0.115
+	hcaps.radius = 0.022
+	hcaps.height = 0.082
 	hand.mesh = hcaps
 	hand.material_override = skin
 	hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	hand.position = Vector3(0.185, -0.205, -0.385)
+	hand.position = Vector3(0.19, -0.198, -0.375)
 	hand.rotation_degrees = Vector3(82, 8, -14)
 	cam.add_child(hand)
 	var arm := MeshInstance3D.new()
 	var acaps := CapsuleMesh.new()
-	acaps.radius = 0.042
-	acaps.height = 0.34
+	acaps.radius = 0.030
+	acaps.height = 0.30
 	arm.mesh = acaps
 	arm.material_override = skin
 	arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	arm.position = Vector3(0.315, -0.335, -0.19)
+	arm.position = Vector3(0.29, -0.31, -0.17)
 	arm.rotation_degrees = Vector3(64, -8, -38)
 	cam.add_child(arm)
 	print("MK_TORCH_MODEL ok tris_scaled=" + str(s))

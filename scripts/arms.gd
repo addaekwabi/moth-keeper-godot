@@ -469,6 +469,14 @@ void fragment() {
 	glow.light_cull_mask = 1
 	glow.position = Vector3(0, 1.45, 0.85)
 	(mo as Node3D).add_child(glow)
+	var mkey := OmniLight3D.new()
+	mkey.light_color = Color(1.0, 0.9, 0.8)
+	mkey.light_energy = 0.55
+	mkey.omni_range = 4.8
+	mkey.omni_attenuation = 1.3
+	mkey.light_cull_mask = 2
+	mkey.position = Vector3(0.6, 2.3, 1.2)
+	(mo as Node3D).add_child(mkey)
 	if mskel == null:
 		print("MK_NO_MOTH_SKEL")
 		return
