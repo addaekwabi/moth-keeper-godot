@@ -110,6 +110,7 @@ var card_a := 0.0:
 			card_sub.modulate.a = v
 var q_hold := false
 var play_mode := false
+var card_tw: Tween
 var bot_i := 0
 var bot_stuck_t := 0.0
 var bot_last_pos := Vector3.ZERO
@@ -2055,10 +2056,12 @@ func _show_card(t1: String, t2: String) -> void:
 		return
 	card_title.text = t1
 	card_sub.text = t2
-	var tw := create_tween()
-	tw.tween_property(self, "card_a", 1.0, 0.45)
-	tw.tween_interval(1.6)
-	tw.tween_property(self, "card_a", 0.0, 0.7)
+	if card_tw != null and card_tw.is_valid():
+		card_tw.kill()
+	card_tw = create_tween()
+	card_tw.tween_property(self, "card_a", 1.0, 0.45)
+	card_tw.tween_interval(1.6)
+	card_tw.tween_property(self, "card_a", 0.0, 0.7)
 
 func _wing_tex(fore: bool) -> ImageTexture:
 	var n := 128
@@ -2903,6 +2906,9 @@ func _show_menu() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _auto_resume(rc: int) -> void:
+	if card_tw != null and card_tw.is_valid():
+		card_tw.kill()
+	card_a = 0.0
 	menu_layer.visible = false
 	intro_layer.visible = false
 	if hud != null:
