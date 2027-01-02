@@ -1013,6 +1013,7 @@ func _cc0_dress(idx: int, ox: float, w: float, d: float) -> void:
 		_cc0("hearth", Vector3(ox - w * 0.5 + 0.55, 0.0, 1.0), PI * 0.5)
 		_cc0("table", Vector3(ox + 5.6, 0.0, 5.0), 0.4)
 		_cc0("stool", Vector3(ox + 4.7, 0.0, 5.6), 0.0)
+		_cc0("farmhouse_sink", Vector3(ox + 1.6, 0.0, -9.45), 0.0)
 		if room_nodes[1].has("pos"):
 			var fp: Vector3 = room_nodes[1]["pos"]
 			_cc0("fuse_box", Vector3(ox - w * 0.5 + 0.5, 0.9, fp.z), PI * 0.5)
@@ -1030,6 +1031,8 @@ func _cc0_dress(idx: int, ox: float, w: float, d: float) -> void:
 		_cc0("sink_unit", Vector3(ox - w * 0.5 + 0.6, 0.0, 0.6), PI * 0.5)
 		_cc0("desk", Vector3(ox + w * 0.5 - 0.9, 0.0, 2.4), -PI * 0.5)
 		_cc0("phone", Vector3(ox + w * 0.5 - 1.0, 0.78, 2.4), -PI * 0.5)
+		_cc0("counter", Vector3(ox + w * 0.5 - 0.45, 0.0, -2.2), -PI * 0.5)
+		_cc0("oven_bay", Vector3(ox + w * 0.5 - 0.45, 0.0, -4.2), -PI * 0.5)
 	elif idx == 4:
 		_cc0("bath", Vector3(ox - w * 0.5 + 0.95, 0.0, 2.3), PI * 0.5)
 		_cc0("vanity", Vector3(ox + w * 0.5 - 0.45, 0.0, -2.4), -PI * 0.5)
