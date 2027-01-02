@@ -4717,7 +4717,8 @@ func _build_web_mansion(bx: float) -> void:
 				var nm: String = plan[j * 5 + i]
 				solid(Vector3(8, 0.2, 8), Vector3(cx, f * H - 0.1, cz), wh_floor_mat(nm))
 				prop(Vector3(4.3, 0.02, 3.7), Vector3(cx, f * H + 0.03, cz), mat(rug_cols[(i + 2 * j + f) % 4], 1.0))
-				prop(Vector3(0.5, 0.36, 0.5), Vector3(cx, f * H + H - 0.55, cz), crystal_m)
+				prop(Vector3(0.26, 0.34, 0.26), Vector3(cx, f * H + H - 0.55, cz), crystal_m)
+				prop(Vector3(0.5, 0.06, 0.5), Vector3(cx, f * H + H - 0.38, cz), gold_m)
 				wh_light(Vector3(cx, f * H + H - 0.9, cz), 1.6, 10.5, Color(1.0, 0.82, 0.6))
 				# furniture by room type
 				if nm == "Library":
@@ -4778,22 +4779,23 @@ func _build_web_mansion(bx: float) -> void:
 		for i in range(5):
 			var ccx := bx + (-16.0 + i * 8.0 + 4.0)
 			var ccz := -16.0 + j * 8.0 + 4.0
-			prop(Vector3(8, 0.12, 8), Vector3(ccx, 4.41, ccz), mat(Color(0.72, 0.68, 0.6), 0.95))
+			prop(Vector3(8, 0.1, 8), Vector3(ccx, 4.24, ccz), mat(Color(0.72, 0.68, 0.6), 0.95))
 			if not wh_atr(i, j):
-				prop(Vector3(8, 0.12, 8), Vector3(ccx, 8.88, ccz), mat(Color(0.72, 0.68, 0.6), 0.95))
+				prop(Vector3(8, 0.1, 8), Vector3(ccx, 8.94, ccz), mat(Color(0.72, 0.68, 0.6), 0.95))
 	var tread_m := mat(Color(0.56, 0.53, 0.5), 0.4)
+	var ocx: float = bx + 4.0
 	for i2 in range(24):
-		var sz: float = -2.17 - i2 * 8.0 / 24.0
+		var sz: float = 1.83 - i2 * 8.0 / 24.0
 		var sy: float = (i2 + 1) * H / 24.0
-		prop(Vector3(4.0, 0.16, 0.4), Vector3(bx, sy - 0.1, sz), tread_m)
-		prop(Vector3(4.04, 0.05, 0.42), Vector3(bx, sy - 0.02, sz), red_m)
-		prop(Vector3(0.3, sy - 0.05, 0.4), Vector3(bx - 1.85, (sy - 0.05) * 0.5, sz), trim_m)
-		prop(Vector3(0.3, sy - 0.05, 0.4), Vector3(bx + 1.85, (sy - 0.05) * 0.5, sz), trim_m)
-	solid(Vector3(4.2, 0.25, 2.4), Vector3(bx, H - 0.125, -11.3), tread_m)
-	prop(Vector3(4.3, 1.05, 0.14), Vector3(bx, H + 0.52, -12.45), gold_m)
+		prop(Vector3(4.0, 0.16, 0.4), Vector3(ocx, sy - 0.1, sz), tread_m)
+		prop(Vector3(4.04, 0.05, 0.42), Vector3(ocx, sy - 0.02, sz), red_m)
+		prop(Vector3(0.3, sy - 0.05, 0.4), Vector3(ocx - 1.85, (sy - 0.05) * 0.5, sz), trim_m)
+		prop(Vector3(0.3, sy - 0.05, 0.4), Vector3(ocx + 1.85, (sy - 0.05) * 0.5, sz), trim_m)
+	solid(Vector3(4.2, 0.25, 2.4), Vector3(ocx, H - 0.125, -7.3), tread_m)
+	prop(Vector3(4.3, 1.05, 0.14), Vector3(ocx, H + 0.52, -8.45), gold_m)
 	for cxs in [-9.0, 9.0]:
-		for czs in [7.0, 12.0, 17.0]:
-			prop(Vector3(0.7, 8.6, 0.7), Vector3(bx + cxs, 4.3, czs), mat(Color(0.78, 0.76, 0.72), 0.4))
+		for czs in [11.0, 16.0, 21.0]:
+			prop(Vector3(0.7, 8.6, 0.7), Vector3(bx + 4.0 + cxs, 4.3, czs), mat(Color(0.78, 0.76, 0.72), 0.4))
 	var bpts: Array = [[2.0, -10.0, 2.0, 6.0], [2.0, 6.0, 10.0, 6.0], [10.0, 6.0, 10.0, 18.0], [10.0, 18.0, -10.0, 18.0], [-10.0, 18.0, -10.0, 6.0], [-10.0, 6.0, -2.0, 6.0], [-2.0, 6.0, -2.0, -10.0]]
 	for ln in bpts:
 		var x1: float = ln[0]
@@ -4806,9 +4808,9 @@ func _build_web_mansion(bx: float) -> void:
 		var mxx: float = (x1 + x2) * 0.5
 		var mzz: float = (z1 + z2) * 0.5
 		var hor: bool = absf(dx) > absf(dz)
-		prop(Vector3(L if hor else 0.12, 0.1, 0.12 if hor else L), Vector3(bx + mxx, 5.55, mzz), gold_m)
-		prop(Vector3(L if hor else 0.16, 0.24, 0.16 if hor else L), Vector3(bx + mxx, 4.42, mzz), trim_m)
-	prop(Vector3(1.8, 0.02, 21.0), Vector3(bx, 0.06, 8.5), red_m)
+		prop(Vector3(L if hor else 0.12, 0.1, 0.12 if hor else L), Vector3(bx + 4.0 + mxx, 5.55, mzz + 4.0), gold_m)
+		prop(Vector3(L if hor else 0.16, 0.24, 0.16 if hor else L), Vector3(bx + 4.0 + mxx, 4.42, mzz + 4.0), trim_m)
+	prop(Vector3(1.8, 0.02, 21.0), Vector3(bx + 4.0, 0.06, 12.5), red_m)
 
 func _wh_wall(pos: Vector3, length: float, th: float, along_x: bool, doorway: bool, exterior: bool, wm: Material, tm: Material, winm: Material) -> void:
 	var H := 4.5
@@ -4852,6 +4854,9 @@ func _house_run() -> void:
 	torch_on = false
 	if torch != null:
 		torch.visible = false
+	var ar_h = get_node_or_null("/root/Arms")
+	if ar_h != null and "inst" in ar_h and ar_h.inst != null:
+		ar_h.inst.visible = false
 	menu_layer.visible = false
 	if settings_layer != null:
 		settings_layer.visible = false
@@ -4864,7 +4869,7 @@ func _house_run() -> void:
 	card_a = 0.0
 	msg_label.text = ""
 	state = "paused"
-	player.position = Vector3(bx + 0.0, 0.3, -19.0)
+	player.position = Vector3(bx + 4.0, 0.3, -13.5)
 	yaw = PI
 	player.rotation.y = yaw
 	pitch = 0.06
@@ -4872,25 +4877,25 @@ func _house_run() -> void:
 	cam.fov = 78.0
 	await _shot_wait(4)
 	await _shot_save("house_hall")
-	player.position = Vector3(bx - 15.2, 0.3, 15.2)
-	yaw = -0.785
+	player.position = Vector3(bx - 9.2, 0.3, 9.2)
+	yaw = 2.356
 	player.rotation.y = yaw
-	pitch = -0.05
+	pitch = -0.04
 	cam.rotation.x = pitch
-	cam.fov = 72.0
+	cam.fov = 74.0
 	await _shot_wait(4)
 	await _shot_save("house_library")
-	player.position = Vector3(bx + 0.0, 0.3, -13.5)
-	yaw = PI
+	player.position = Vector3(bx + 4.0, 0.3, 8.5)
+	yaw = 0.0
 	player.rotation.y = yaw
-	pitch = 0.05
+	pitch = 0.16
 	cam.rotation.x = pitch
 	await _shot_wait(4)
 	await _shot_save("house_stair")
-	player.position = Vector3(bx + 4.0, 4.8, -11.0)
+	player.position = Vector3(bx + 4.0, 4.8, -9.5)
 	yaw = PI
 	player.rotation.y = yaw
-	pitch = -0.08
+	pitch = -0.10
 	cam.rotation.x = pitch
 	await _shot_wait(4)
 	await _shot_save("house_gallery")
